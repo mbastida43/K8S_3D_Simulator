@@ -1,4 +1,4 @@
-# K8D 3D Simulator
+# K8S 3D Simulator
 
 **Live demo / Demo online:** https://mbastida43.github.io/K8D_3D_Simulator/
 
