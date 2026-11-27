@@ -18,7 +18,7 @@ Kubernetes is hard to learn because most of what happens is invisible: controlle
 - **Watch the desired state in action.** Change the number of replicas (1 to 6) and watch the ReplicaSet create or remove Pods across the two nodes until the real state matches the desired state.
 - **Understand self-healing.** Simulate a Pod failure and follow the controller-manager noticing it and creating a new Pod.
 - **Follow the network path.** Watch requests travel from Ingress to Service to kube-proxy to Pod, and compare three Service types: `web` (ClusterIP), `kube-dns` (ClusterIP in kube-system) and `node-exporter` (Headless).
-- **Learn namespaces.** Example namespaces `prod`, `monitoramento` and `kube-system` show how one cluster is split into separate spaces for names, permissions and quotas. Each Pod's base shows its namespace color.
+- **Learn namespaces.** Example namespaces `prod`, `monitoring` and `kube-system` show how one cluster is split into separate spaces for names, permissions and quotas. Each Pod's base shows its namespace color.
 - **Connect visuals to real commands.** A terminal on the cluster floor shows the equivalent command for each action (`kubectl scale`, `kubectl delete pod`, `kubectl describe pod`, `kubectl logs`, `kubectl get pods -n`, `kubectl get svc`, `docker ps -a`), so what students see turns into commands they can run on a real cluster.
 
 ### Features
