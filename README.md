@@ -4,7 +4,9 @@ Simulador 3D didático de um cluster Kubernetes, feito com Three.js em um único
 
 ## Como usar
 
-Abra `cluster_kubernetes_3d_simulador.html` no navegador (precisa de internet para carregar Three.js e Tailwind via CDN).
+**Online:** https://mbastida43.github.io/K8D_3D_Simulator/
+
+Ou abra `cluster_kubernetes_3d_simulador.html` no navegador (precisa de internet para carregar Three.js e Tailwind via CDN).
 
 - Arraste para girar, role o mouse para zoom, clique em qualquer componente para inspecionar.
 - **Réplicas (1 a 6)** do Deployment `web`, com reconciliação do ReplicaSet.
