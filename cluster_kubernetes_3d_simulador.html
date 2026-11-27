@@ -1,0 +1,964 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cluster Kubernetes 3D</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<style>
+  html, body { height: 100%; margin: 0; background: #EFEBE4; font-family: "Segoe UI", system-ui, sans-serif; overflow: hidden; color: #3B2A1C; }
+  #scene { position: fixed; inset: 0; }
+  input[type=range] { accent-color: #3B2A1C; }
+  .card { background: rgba(250,248,244,.94); border: 1px solid rgba(79,58,38,.12); border-radius: 14px; box-shadow: 0 6px 24px rgba(59,42,28,.10); backdrop-filter: blur(6px); }
+  .seg { border-radius: 8px; padding: 5px 4px; font-size: 10.5px; font-weight: 600; transition: background .15s; }
+  .seg.on { background: #4F3A26; color: #fff; }
+  .seg:not(.on):hover { background: rgba(79,58,38,.08); }
+  .sw { width: 34px; height: 18px; border-radius: 9px; background: #9C9188; position: relative; transition: background .2s; }
+  .sw i { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+  [aria-checked=true] .sw { background: #5E8B5E; }
+  [aria-checked=true] .sw i { transform: translateX(16px); }
+  #panel { transition: transform .3s ease, opacity .3s ease; }
+  #lang-toggle .sw { background: #4F3A26; }
+  #lang-toggle[aria-checked=false] .lang-pt, #lang-toggle[aria-checked=true] .lang-en { color: #3B2A1C; }
+  #lang-toggle .lang-pt, #lang-toggle .lang-en { color: #B5A797; }
+  #panel.off { transform: translateX(calc(100% + 24px)); opacity: 0; pointer-events: none; }
+  .swatch { width: 11px; height: 11px; border-radius: 3px; flex: none; border: 1px solid rgba(59,42,28,.25); }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+
+<div class="fixed top-4 left-4 w-[290px] max-w-[calc(100vw-32px)] flex flex-col gap-2">
+<!-- Título -->
+<div class="card px-3 py-2.5">
+  <div class="flex items-center gap-1.5 text-[13px] font-bold">
+    <span class="w-2.5 h-2.5 rounded-full bg-[#3B2A1C]"></span><span class="w-2.5 h-2.5 rounded-full bg-[#8C6A4A]"></span>
+    <span class="w-2.5 h-2.5 rounded-full bg-[#5E8B5E]"></span><span class="w-2.5 h-2.5 rounded-full bg-[#3F6E8C]"></span>
+    <span class="ml-1">Kubernetes 3D — Cluster Simulator</span>
+  </div>
+  <p class="text-[10.5px] text-[#6B543E] mt-1 leading-snug" data-en='Drag to rotate 360° • Scroll to zoom • Click any 3D component to inspect its metrics and role'>Arraste para girar 360° • Role para zoom • Clique em qualquer componente 3D para inspecionar métricas e função</p>
+</div>
+
+<!-- Legenda -->
+<div class="card px-3 py-2.5 hidden sm:block">
+  <div class="text-[9.5px] font-bold tracking-wide text-[#6B543E] mb-1.5" data-en='COLORS BY OBJECT TYPE'>CORES POR TIPO DE OBJETO</div>
+  <div id="legend" class="grid grid-cols-2 gap-y-1 text-[10.5px]"></div>
+  <div class="text-[9.5px] font-bold tracking-wide text-[#6B543E] mt-2 mb-1" data-en='NAMESPACES (pod base color)'>NAMESPACES (cor da base do pod)</div>
+  <div id="legend-ns" class="grid grid-cols-1 gap-y-1 text-[10.5px]"></div>
+  <p class="text-[9.5px] text-[#6B543E] mt-1.5 leading-snug" data-en='Animated flows use the same color as the type.'>Os fluxos animados usam a mesma cor do tipo.</p>
+</div>
+</div>
+
+<!-- Inspeção -->
+<div id="info-card" class="card fixed bottom-4 left-4 px-3 py-2.5 w-[280px] max-w-[calc(100vw-32px)]">
+  <div class="flex items-center justify-between">
+    <div class="flex items-center gap-2">
+      <span id="info-tag" class="text-[9.5px] font-bold text-white bg-[#4F3A26] rounded px-1.5 py-0.5">CLUSTER</span>
+      <span id="info-health" class="text-[10.5px] font-semibold text-[#5E8B5E]">● Healthy</span>
+    </div>
+    <button id="info-close" class="text-[#6B543E] hover:text-[#3B2A1C] text-sm leading-none px-1" aria-label="Fechar">✕</button>
+  </div>
+  <div id="info-title" class="text-[13px] font-bold mt-1.5">Kubernetes Cluster Architecture</div>
+  <p id="info-desc" class="text-[10.5px] text-[#6B543E] mt-1 leading-snug"></p>
+  <div id="info-metrics" class="whitespace-pre-line text-[10.5px] mt-1.5 pt-1.5 border-t border-[#4F3A26]/10 font-mono"></div>
+</div>
+
+<!-- Idioma PT/EN + mostrar/esconder menu -->
+<div class="fixed top-4 right-4 z-20 flex items-center gap-2">
+  <button id="lang-toggle" role="switch" aria-checked="false" title="Português / English"
+    class="card flex items-center gap-2 px-3 py-1.5 text-[11px] font-bold">
+    <span class="lang-pt">PT</span><span class="sw"><i></i></span><span class="lang-en">EN</span>
+  </button>
+  <button id="menu-toggle" role="switch" aria-checked="true" title="Mostrar/esconder menu (tecla M)"
+    class="card flex items-center gap-2 px-3 py-1.5 text-[11px] font-bold">
+    <span>Menu</span><span class="sw"><i></i></span><span id="menu-state" class="w-6 text-left">ON</span>
+  </button>
+</div>
+
+<!-- Controles -->
+<aside id="panel" class="card fixed top-[60px] right-4 z-10 p-3 w-[270px] max-w-[calc(100vw-32px)] max-h-[calc(100vh-76px)] overflow-y-auto">
+  <div class="flex items-center justify-between mb-2.5">
+    <span class="text-[11px] font-bold tracking-wide" data-en='CLUSTER CONTROLS'>CONTROLES DO CLUSTER</span>
+    <button id="btn-rotate" class="text-[10px] font-semibold rounded-lg px-2 py-1 bg-[#4F3A26]/10">Auto-Rotação: OFF</button>
+  </div>
+
+  <div class="text-[10.5px] font-semibold text-[#6B543E] mb-1" data-en='View Mode'>Modo de Visualização</div>
+  <div id="view-modes" class="grid grid-cols-3 gap-1 bg-[#4F3A26]/6 rounded-xl p-1 mb-3">
+    <button class="seg on" data-mode="solid" data-en='Solid + Mesh'>Sólido + Malha</button>
+    <button class="seg" data-mode="wire" data-en='3D Mesh'>Malha 3D</button>
+    <button class="seg" data-mode="polished" data-en='Polished Solid'>Sólido Polido</button>
+  </div>
+  <label class="flex items-center gap-1.5 text-[10.5px] text-[#6B543E] -mt-1.5 mb-3">
+    <input id="chk-clabels" type="checkbox" checked class="accent-[#4F3A26]"> <span data-en='Show container names in pods'>Mostrar nomes dos containers nos pods</span>
+  </label>
+
+  <div class="bg-[#4F3A26]/6 border border-[#4F3A26]/10 rounded-xl px-2.5 py-2 mb-3">
+    <div class="flex items-center justify-between text-[10.5px] font-semibold text-[#6B543E] mb-1">
+      <span data-en='Pod Replicas (Deployment)'>Réplicas de Pods (Deployment)</span>
+      <span id="pod-count-badge" class="text-white bg-[#4F3A26] rounded px-1.5 py-0.5 font-bold">4 Pods</span>
+    </div>
+    <input id="pod-scale-slider" type="range" min="1" max="6" step="1" value="4" class="w-full" />
+    <div class="flex justify-between text-[9px] text-[#6B543E]/80">
+      <span data-en='1 Pod (Min)'>1 Pod (Mínimo)</span><span>4</span><span data-en='6 Pods (Max)'>6 Pods (Máximo)</span>
+    </div>
+  </div>
+
+  <div class="flex items-center justify-between text-[10.5px] font-semibold text-[#6B543E] mb-1">
+    <span data-en='Explode 3D Layers'>Explodir Camadas 3D</span><span id="explode-val" class="text-[#3B2A1C]">0%</span>
+  </div>
+  <input id="explode-slider" type="range" min="0" max="100" value="0" class="w-full" />
+  <div class="flex justify-between text-[9px] text-[#6B543E]/80 mb-3">
+    <span data-en='Assembled'>Montado</span><span>Nodes</span><span>Pods</span><span>Containers</span>
+  </div>
+
+  <div class="text-[10.5px] font-semibold text-[#6B543E] mb-1" data-en='Resilience &amp; Telemetry'>Resiliência &amp; Telemetria</div>
+  <div class="grid grid-cols-2 gap-1.5 mb-1.5">
+    <button id="btn-chaos" class="text-[10.5px] font-semibold rounded-lg px-2 py-1.5 bg-[#A8443A] text-white hover:opacity-90" data-en='Simulate Pod Failure'>Simular Falha Pod</button>
+    <button id="btn-traffic" class="text-[10.5px] font-semibold rounded-lg px-2 py-1.5 bg-[#5E8B5E] text-white hover:opacity-90">Tráfego Live: ON</button>
+  </div>
+  <div class="text-[10px] leading-snug bg-[#4F3A26]/6 rounded-lg px-2 py-1.5 mb-3">
+    <div id="status-line"></div>
+    <div id="event-line" class="mt-0.5 text-[#6B543E]"></div>
+  </div>
+
+  <div class="text-[10.5px] font-semibold text-[#6B543E] mb-1" data-en='Namespaces <span class="font-normal">(highlights the pods of each one)</span>'>Namespaces <span class="font-normal">(destaca os pods de cada um)</span></div>
+  <div id="ns-filter" class="grid grid-cols-2 gap-1 mb-3"></div>
+
+  <div class="text-[10.5px] font-semibold text-[#6B543E] mb-1" data-en='Terminal — last kubectl command'>Terminal — último comando kubectl</div>
+  <pre id="cmd-box" class="text-[9.5px] leading-snug bg-[#1E1712] text-[#EDE3D6] rounded-lg px-2 py-1.5 mb-3 whitespace-pre-wrap break-all font-mono"></pre>
+
+  <div class="text-[10.5px] font-semibold text-[#6B543E] mb-1" data-en='Quick Cameras'>Câmeras Rápidas</div>
+  <div id="cams" class="grid grid-cols-2 gap-1">
+    <button class="seg on" data-cam="overview" data-en='Overview'>Visão Geral</button>
+    <button class="seg" data-cam="cp">Control Plane</button>
+    <button class="seg" data-cam="workers">Worker &amp; Pods</button>
+    <button class="seg" data-cam="top" data-en='Top'>Topo</button>
+    <button class="seg" data-cam="containers">📦 Containers</button>
+    <button class="seg" data-cam="terminal">⌨️ Terminal kubectl</button>
+  </div>
+</aside>
+
+<script>
+// ================= Idioma (PT/EN) =================
+// Textos traduzíveis são pares [pt, en] (ou funções que usam L) e são resolvidos por tr() na hora de desenhar.
+let lang = 'pt';
+try { if (localStorage.getItem('k8s3d-lang') === 'en') lang = 'en'; } catch (e) {}
+const L = (pt, en) => lang === 'en' ? en : pt;
+const tr = x => typeof x === 'function' ? x() : Array.isArray(x) ? L(x[0], x[1]) : x;
+
+// ================= Paleta =================
+// Uma cor por TIPO de objeto do cluster: usada no 3D, nas etiquetas, no cartão de inspeção e na legenda.
+const TYPE = {
+  control: { hex: 0x3B2A1C, label: 'Control Plane', tip: 'apiserver, scheduler, controller-mgr, cloud-ctrl' },
+  network: { hex: 0x5E8B5E, label: ['Rede', 'Network'], tip: 'Ingress, Service, kube-proxy' },
+  storage: { hex: 0x3F6E8C, label: 'Storage', tip: 'etcd, PVC' },
+  agent:   { hex: 0xC9A882, label: 'kubelet', tip: ['agente do node', 'node agent'] },
+  pod:     { hex: 0xF4F1EC, label: 'Pod', tip: ['caixa de vidro', 'glass box'] },
+  app:     { hex: 0xD08C3E, label: 'App (nginx)', tip: ['container da aplicação', 'application container'] },
+  sidecar: { hex: 0x8A7FA8, label: 'Sidecar (log)', tip: 'container log-agent' },
+  alert:   { hex: 0xA8443A, label: ['Alerta', 'Alert'], tip: ['falha / self-healing', 'failure / self-healing'] }
+};
+const css = hex => '#' + hex.toString(16).padStart(6, '0');
+const P = {
+  bg: 0xEFEBE4, base: 0xE7E2D9, rim: 0x8C6A4A, cp: 0x6E5238, node: 0x9C7856, line: 0xCDB99E,
+  dark: TYPE.control.hex, green: TYPE.network.hex, blue: TYPE.storage.hex, tan: TYPE.agent.hex,
+  red: TYPE.alert.hex, grey: 0x9C9188, amber: 0xE8D27A, podBase: 0x4F3A26
+};
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// Namespaces de exemplo: separam logicamente os recursos do cluster (nomes, permissões, quotas).
+const NS = {
+  producao:      { hex: 0x2A9D8F, desc: ['aplicação web (Deployment web: nginx + log-agent)', 'web application (Deployment web: nginx + log-agent)'] },
+  monitoramento: { hex: 0xC2648B, desc: ['observabilidade (DaemonSet node-exporter, 1 pod por node)', 'observability (DaemonSet node-exporter, 1 pod per node)'] },
+  'kube-system': { hex: 0x6B7280, desc: ['componentes do próprio Kubernetes (coredns + control plane)', 'Kubernetes own components (coredns + control plane)'] }
+};
+function renderLegends() {
+  document.getElementById('legend').innerHTML = Object.values(TYPE).map(t =>
+    `<span class="flex items-center gap-1.5" title="${tr(t.tip)}"><i class="swatch" style="background:${css(t.hex)}"></i>${tr(t.label)}</span>`).join('');
+  document.getElementById('legend-ns').innerHTML = Object.entries(NS).map(([k, v]) =>
+    `<span class="flex items-center gap-1.5" title="${tr(v.desc)}"><i class="swatch" style="background:${css(v.hex)}"></i>${k}</span>`).join('');
+}
+
+// ================= Cena =================
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.getElementById('scene').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(P.bg);
+scene.fog = new THREE.Fog(P.bg, 55, 110);
+
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 300);
+camera.position.set(6, 21, 34);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.target.set(5, 0, 2);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI / 2.05;
+controls.minDistance = 8; controls.maxDistance = 80;
+
+// Zoom suave na roda do mouse: a roda só muda a distância-alvo e o frame desliza até ela.
+// Captura no container para o OrbitControls não aplicar o salto dele (pinça no touch continua com o OrbitControls).
+let zoomDist = null;
+document.getElementById('scene').addEventListener('wheel', e => {
+  e.preventDefault(); e.stopPropagation();
+  const dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1); // linhas/páginas → pixels
+  const cur = zoomDist ?? camera.position.distanceTo(controls.target);
+  zoomDist = THREE.MathUtils.clamp(cur * Math.exp(dy * 0.0011), controls.minDistance, controls.maxDistance);
+}, { capture: true, passive: false });
+controls.autoRotateSpeed = 0.8;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0xC9B9A4, 0.8));
+const sun = new THREE.DirectionalLight(0xffffff, 0.75);
+sun.position.set(-12, 28, 16);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0005;
+Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 20, bottom: -20, far: 80 });
+scene.add(sun);
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: P.bg }));
+floor.rotation.x = -Math.PI / 2; floor.position.y = -0.8; floor.receiveShadow = true;
+scene.add(floor);
+
+const world = new THREE.Group();
+scene.add(world);
+
+// ================= Helpers =================
+const edgeMat = new THREE.LineBasicMaterial({ color: 0x2A1E14, transparent: true, opacity: 0.3 });
+let viewMode = 'solid';
+
+function solid(geo, color, parent, x, y, z, info) {
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.75 }));
+  m.position.set(x, y, z);
+  m.castShadow = m.receiveShadow = true;
+  const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), edgeMat);
+  e.userData.edge = true; m.add(e);
+  if (info) m.userData.info = info;
+  parent.add(m);
+  return m;
+}
+
+function applyMode(root) {
+  root.traverse(o => {
+    if (o.userData.edge) o.visible = viewMode === 'solid';
+    if (o.isMesh && o.material.isMeshStandardMaterial && !o.userData.glass && !o.userData.flat) {
+      o.material.wireframe = viewMode === 'wire';
+      o.material.roughness = viewMode === 'polished' ? 0.25 : 0.75;
+      o.material.metalness = viewMode === 'polished' ? 0.08 : 0;
+    }
+  });
+}
+
+function textCanvas(text, color, size = 64, weight = 800) {
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  const f = `${weight} ${size}px "Segoe UI", system-ui, sans-serif`;
+  x.font = f;
+  c.width = Math.ceil(x.measureText(text).width) + 24; c.height = Math.ceil(size * 1.35);
+  x.font = f; x.fillStyle = color; x.textBaseline = 'middle'; x.fillText(text, 12, c.height / 2);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 8;
+  return { t, aspect: c.width / c.height };
+}
+
+function floorText(text, parent, x, y, z, h, color) {
+  const { t, aspect } = textCanvas(text, color);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(h * aspect, h),
+    new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.userData.flat = true;
+  parent.add(m); return m;
+}
+
+function anchor(obj, x, y, z) { const a = new THREE.Object3D(); a.position.set(x, y, z); obj.add(a); return a; }
+
+// Caixa "puff": uma caixa subdividida cujos vértices são empurrados para cantos esféricos de raio r.
+function puffBox(w, h, d, r = Math.min(w, h, d) * 0.35, seg = 4) {
+  const n = seg * 2 + 1;                                    // ímpar → faces planas no meio, curvas nas bordas
+  const g = new THREE.BoxGeometry(1, 1, 1, n, n, n);
+  r = Math.min(r, w / 2, h / 2, d / 2);
+  const half = 0.5 / n, core = V(w / 2 - r, h / 2 - r, d / 2 - r);
+  const pos = g.attributes.position, nor = g.attributes.normal, p = V(0, 0, 0), q = V(0, 0, 0);
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i);
+    const sx = Math.sign(p.x), sy = Math.sign(p.y), sz = Math.sign(p.z);
+    q.set(p.x - sx * half, p.y - sy * half, p.z - sz * half).normalize();
+    pos.setXYZ(i, core.x * sx + q.x * r, core.y * sy + q.y * r, core.z * sz + q.z * r);
+    nor.setXYZ(i, q.x, q.y, q.z);
+  }
+  return g;
+}
+// Cilindro/prisma "puff": perfil com bordas arredondadas girado em torno do eixo Y.
+function puffCyl(rTop, rBot, h, radial = 32) {
+  const b = Math.min(h * 0.3, Math.min(rTop, rBot) * 0.3), pts = [new THREE.Vector2(0, -h / 2)];
+  for (let i = 0; i <= 5; i++) { const a = -Math.PI / 2 + i / 5 * Math.PI / 2; pts.push(new THREE.Vector2(rBot - b + Math.cos(a) * b, -h / 2 + b + Math.sin(a) * b)); }
+  for (let i = 0; i <= 5; i++) { const a = i / 5 * Math.PI / 2; pts.push(new THREE.Vector2(rTop - b + Math.cos(a) * b, h / 2 - b + Math.sin(a) * b)); }
+  pts.push(new THREE.Vector2(0, h / 2));
+  return new THREE.LatheGeometry(pts, radial);
+}
+
+// ================= Plataforma base =================
+solid(puffBox(40, 0.5, 24), P.base, world, 0, -0.25, 0);
+solid(puffBox(41, 0.25, 25), P.rim, world, 0, -0.62, 0);
+const title = textCanvas('K8s CLUSTER', '#3B2A1C', 120, 900);
+const titleSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: title.t, transparent: true }));
+titleSprite.scale.set(1.8 * title.aspect, 1.8, 1); titleSprite.position.set(1, 5, -13);
+scene.add(titleSprite);
+
+// ================= Control Plane =================
+const LABEL = '#E9DCCB';
+const cp = new THREE.Group(); cp.position.set(-11, 0, 0); world.add(cp);
+const cpPlate = solid(puffBox(13, 0.4, 15), P.cp, cp, 0, 0.2, 0, 'controlplane');
+floorText('CONTROL PLANE', cp, 0, 0.42, 6.3, 1.0, LABEL);
+
+const etcd = new THREE.Group(); etcd.position.set(-3.8, 0.4, -4.4); cp.add(etcd);
+[P.blue, 0x6F9BB8, P.blue].forEach((c, i) => solid(puffCyl(1.4, 1.4, 0.5, 32), c, etcd, 0, 0.25 + i * 0.5, 0, 'etcd'));
+floorText('etcd', cp, -3.8, 0.42, -2.5, 0.38, LABEL);
+
+const api = solid(puffCyl(2.0, 2.2, 1.9, 8), P.dark, cp, 0, 1.35, -0.6, 'apiserver');
+const arc = solid(new THREE.TorusGeometry(1.1, 0.13, 10, 32, Math.PI), 0x6B543E, api, -0.3, 0.95, -0.2, 'apiserver');
+arc.rotation.y = 0.7;
+floorText('kube-apiserver', cp, 0, 0.42, 2.0, 0.38, LABEL);
+
+const sched = solid(puffBox(2.2, 0.9, 1.8), P.dark, cp, 3.8, 0.85, -4.6, 'scheduler');
+solid(puffBox(1.3, 0.55, 1.1), P.dark, sched, -0.2, 0.72, 0, 'scheduler');
+floorText('scheduler', cp, 3.8, 0.42, -3.2, 0.38, LABEL);
+
+const ctrl = solid(puffBox(3.2, 1.4, 2.4), P.dark, cp, -3.4, 1.1, 2.9, 'controller');
+floorText('controller-mgr', cp, -3.4, 0.42, 4.6, 0.38, LABEL);
+
+const cloud = solid(puffBox(2.7, 1.3, 2.1), P.dark, cp, 3.4, 1.05, 2.9, 'cloudctrl');
+floorText('cloud-ctrl', cp, 3.4, 0.42, 4.6, 0.38, LABEL);
+
+// ================= Ingress / Service =================
+const ingress = solid(puffBox(3.3, 1.2, 2.0), P.green, world, -1.5, 0.6, -6, 'ingress');
+floorText('INGRESS / LB', world, -1.5, 0.02, -4.4, 0.4, '#3B2A1C');
+const service = solid(puffCyl(1.9, 1.9, 1.4, 6), P.green, world, -1.5, 0.7, 0.4, 'service');
+floorText('SERVICE (DNS)', world, -1.5, 0.02, 2.8, 0.4, '#3B2A1C');
+
+// ================= Worker Nodes =================
+const POD_X = [-1.3, 2.5, 6.3];
+const nodes = [-4.6, 4.6].map((z, i) => {
+  const g = new THREE.Group(); g.position.set(10.5, 0, z); world.add(g);
+  const plate = solid(puffBox(16, 0.4, 7.6), P.node, g, 0, 0.2, 0, `node${i}`);
+  floorText(`WORKER NODE 0${i + 1}`, g, 3.2, 0.42, 3.2, 0.75, LABEL);
+  const kubelet = solid(puffBox(1.9, 1.1, 1.6), P.tan, g, -6.2, 0.95, -1.9, `kubelet${i}`);
+  floorText('kubelet', g, -6.2, 0.42, -0.7, 0.32, LABEL);
+  const proxy = solid(puffBox(1.9, 1.1, 1.6), P.green, g, -6.2, 0.95, 1.7, `proxy${i}`);
+  floorText('kube-proxy', g, -6.2, 0.42, 2.9, 0.32, LABEL);
+  const pvc = solid(puffCyl(0.65, 0.65, 1.0, 28), P.blue, g, -3.5, 0.9, 2.3, `pvc${i}`);
+  return { g, plate, kubelet, proxy, pvc, name: `Node 0${i + 1}`,
+    kubeletA: anchor(kubelet, 0, 0.55, 0), proxyA: anchor(proxy, 0.95, 0.2, 0) };
+});
+applyMode(world);
+
+// ================= Conexões (tubos curvos) =================
+const links = [];
+const dotGeo = new THREE.SphereGeometry(0.16, 12, 12);
+const dotMat = new THREE.MeshStandardMaterial({ color: P.green });
+const tubeMat = new THREE.MeshStandardMaterial({ color: P.line, roughness: 0.8 });
+
+function makeLink(a, b, lift = 1.2) {
+  const L = { a, b, lift, pa: V(0, 0, 0), pb: V(0, 0, 0), curve: null, len: 1, mesh: null,
+    dot: new THREE.Mesh(dotGeo, dotMat) };
+  scene.add(L.dot);
+  links.push(L); updateLink(L, true);
+  return L;
+}
+const _a = V(0, 0, 0), _b = V(0, 0, 0);
+function updateLink(L, force) {
+  L.a.getWorldPosition(_a); L.b.getWorldPosition(_b);
+  if (!force && _a.distanceToSquared(L.pa) < 1e-5 && _b.distanceToSquared(L.pb) < 1e-5) return;
+  L.pa.copy(_a); L.pb.copy(_b);
+  const mid = _a.clone().add(_b).multiplyScalar(0.5);
+  mid.y += L.lift + _a.distanceTo(_b) * 0.03;
+  L.curve = new THREE.QuadraticBezierCurve3(L.pa.clone(), mid, L.pb.clone());
+  L.len = L.curve.getLength();
+  if (L.mesh) { scene.remove(L.mesh); L.mesh.geometry.dispose(); }
+  L.mesh = new THREE.Mesh(new THREE.TubeGeometry(L.curve, 28, 0.055, 6), tubeMat);
+  scene.add(L.mesh);
+  L.dot.position.copy(L.pb);
+}
+function dropLink(L) {
+  scene.remove(L.mesh, L.dot); L.mesh.geometry.dispose();
+  links.splice(links.indexOf(L), 1);
+}
+
+const apiTop = anchor(api, 0, 0.95, 0);
+const lEtcd = makeLink(apiTop, anchor(etcd, 0, 1.5, 0), 0.3);
+makeLink(apiTop, anchor(sched, 0, 0.45, 0), 0.3);
+const lCtrl = makeLink(apiTop, anchor(ctrl, 0, 0.7, 0), 0.3);
+makeLink(apiTop, anchor(cloud, 0, 0.65, 0), 0.3);
+const lApiIng = makeLink(apiTop, anchor(ingress, -1.6, 0.3, 0), 0.5);
+const lIngSvc = makeLink(anchor(ingress, 0, 0.6, 0), anchor(service, 0, 0.7, 0), 0.5);
+const lKubelet = nodes.map(n => makeLink(apiTop, n.kubeletA, 0.7));
+const lProxy = nodes.map(n => makeLink(anchor(service, 0, 0.7, 0), n.proxyA, 0.5));
+
+// ================= Partículas =================
+const parts = [];
+const partGeo = new THREE.SphereGeometry(0.2, 12, 12);
+function emit(route, color, onDone, speed = 9) {
+  const m = new THREE.Mesh(partGeo, new THREE.MeshBasicMaterial({ color, transparent: true }));
+  scene.add(m);
+  const p = { m, route, i: 0, t: 0, speed, onDone, fading: false };
+  parts.push(p); return p;
+}
+function failPart(p) { p.fading = true; p.m.material.color.setHex(P.red); stats.err++; }
+function stepParts(dt) {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    if (p.fading) {
+      p.m.material.opacity -= dt * 1.5; p.m.position.y += dt * 1.5; p.m.scale.multiplyScalar(1 + dt);
+      if (p.m.material.opacity <= 0) { scene.remove(p.m); p.m.material.dispose(); parts.splice(i, 1); }
+      continue;
+    }
+    const seg = p.route[p.i];
+    p.t += dt * p.speed / seg.L.len;
+    if (p.t >= 1) {
+      p.i++; p.t = 0;
+      if (p.i >= p.route.length) {
+        const keep = p.onDone && p.onDone(p);
+        if (!keep) { scene.remove(p.m); p.m.material.dispose(); parts.splice(i, 1); }
+        continue;
+      }
+      if (p.check && !p.check(p)) continue; // pod morreu no caminho → partícula vira erro
+    }
+    const s = p.route[p.i];
+    p.m.position.copy(s.L.curve.getPoint(s.rev ? 1 - p.t : p.t));
+  }
+}
+
+// ================= Pods =================
+const slots = Array(6).fill(null);              // slot = node*3 + posição
+const SLOT_ORDER = [0, 3, 1, 4, 2, 5];          // espalha entre os 2 nodes
+const GLASS = { Running: [0xffffff, 0.2], Pending: [P.amber, 0.35], Failed: [P.red, 0.45], Terminating: [P.grey, 0.25] };
+let desired = 4, podSeq = 0;
+const stats = { ok: 0, err: 0, lat: 0, raft: 0 };
+
+// Containers de cada Pod (o 1º é a aplicação, o 2º é o sidecar)
+const CSPEC = [
+  { name: 'nginx', image: 'nginx:1.27-alpine', port: '80/TCP', role: ['Container principal da aplicação: atende as requisições HTTP que chegam pelo Service.', 'Main application container: serves the HTTP requests that arrive through the Service.'],
+    logs: ['10.244.1.1 - "GET / HTTP/1.1" 200 615', '10.244.2.1 - "GET /health HTTP/1.1" 200 2'] },
+  { name: 'log-agent', image: 'fluent-bit:3.1', port: '2020/TCP', role: ['Sidecar: lê os logs do nginx num volume compartilhado e envia para o storage central.', 'Sidecar: reads nginx logs from a shared volume and ships them to central storage.'],
+    logs: ['[info] [input:tail] watching /var/log/nginx/*.log', '[info] [output:forward] flush 12 records'] }
+];
+const WEB = { ns: 'producao', kind: 'Deployment web', containers: CSPEC };
+const SYS = [
+  { ns: 'monitoramento', kind: 'DaemonSet node-exporter', prefix: 'node-exporter-', containers: [
+    { name: 'node-exporter', image: 'prom/node-exporter:v1.8', port: '9100/TCP', role: ['Coleta métricas do node (CPU, memória, disco) para o Prometheus. Por ser DaemonSet, roda 1 pod em cada node.', 'Collects node metrics (CPU, memory, disk) for Prometheus. As a DaemonSet, it runs 1 pod on every node.'],
+      logs: ['level=info msg="Listening on" address=[::]:9100', 'level=info collector=cpu msg="enabled"'] }] },
+  { ns: 'kube-system', kind: 'Deployment coredns', prefix: 'coredns-5d78-', containers: [
+    { name: 'coredns', image: 'coredns/coredns:1.11', port: '53/UDP', role: ['DNS interno do cluster: traduz nomes de Services (ex.: web.producao.svc.cluster.local) em IPs.', 'Cluster internal DNS: resolves Service names (e.g. web.producao.svc.cluster.local) to IPs.'],
+      logs: ['[INFO] "A IN web.producao.svc.cluster.local." NOERROR 0.0002s', '[INFO] plugin/reload: Running configuration'] }] }
+];
+const sysPods = [];
+const allPods = () => [...slots.filter(Boolean), ...sysPods];
+let showCLabels = true;
+function tagSprite(text, bg) {
+  const c = document.createElement('canvas'), x = c.getContext('2d'), f = '700 40px "Segoe UI", system-ui, sans-serif';
+  x.font = f; c.width = Math.ceil(x.measureText(text).width) + 36; c.height = 60;
+  x.fillStyle = bg; x.beginPath();
+  if (x.roundRect) x.roundRect(0, 0, c.width, c.height, 16); else x.rect(0, 0, c.width, c.height);
+  x.fill();
+  x.font = f; x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.fillText(text, 18, 32);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+  s.scale.set(0.42 * c.width / c.height, 0.42, 1); s.renderOrder = 10; s.userData.cLabel = true;
+  return s;
+}
+
+function setState(pod, s) {
+  pod.state = s;
+  pod.glass.material.color.setHex(GLASS[s][0]);
+  pod.glass.material.opacity = GLASS[s][1];
+  if (s === 'Failed') pod.containers[0].material.color.setHex(P.red); // só o container da app morre
+  dimPod(pod);
+}
+
+function buildPod(spec, ni, x, z, name, scale = 1) {
+  const g = new THREE.Group(); g.position.set(x, 0.4, z); g.scale.setScalar(0.01);
+  nodes[ni].g.add(g);
+  solid(puffBox(3.4, 0.16, 2.9, 0.08), NS[spec.ns].hex, g, 0, 0.08, 0);   // base = cor do namespace
+  const glass = new THREE.Mesh(puffBox(3.2, 2.3, 2.7, 0.5),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.2, roughness: 0.1, depthWrite: false }));
+  glass.position.y = 1.3; glass.userData.glass = true; g.add(glass);
+  const cg = new THREE.Group(); g.add(cg);
+  const two = spec.containers.length > 1;
+  const containers = spec.containers.map((c, i) => {
+    const m = i === 0
+      ? solid(puffBox(1.5, 1.0, 1.4), TYPE.app.hex, cg, two ? -0.5 : 0, 0.65, two ? -0.1 : 0)
+      : solid(puffBox(1.2, 0.8, 1.1), TYPE.sidecar.hex, cg, 0.7, 0.55, 0.3);
+    m.userData.cidx = i;
+    const lbl = tagSprite(c.name, css(i ? TYPE.sidecar.hex : TYPE.app.hex));
+    lbl.position.y = (i ? 0.4 : 0.5) + 0.35; lbl.visible = showCLabels; m.add(lbl);
+    return m;
+  });
+  floorText(name, g, 0, 0.17, 1.15, 0.3, LABEL);
+  applyMode(g);
+  const pod = { id: ++podSeq, name, spec, node: ni, g, glass, cg, containers, baseX: x, target: scale,
+    state: 'Running', born: performance.now(), served: 0, flash: 0 };
+  g.traverse(o => o.userData.pod = pod);
+  dimPod(pod);
+  return pod;
+}
+
+function createPod(slot) {
+  const ni = Math.floor(slot / 3), node = nodes[ni];
+  const name = `web-7d9f-${Math.random().toString(36).slice(2, 7)}`;
+  const pod = buildPod(WEB, ni, POD_X[slot % 3], -0.5, name);
+  pod.slot = slot;
+  pod.link = makeLink(node.proxyA, anchor(pod.g, -1.7, 0.4, 0.6), 0.4);
+  slots[slot] = pod;
+  setState(pod, 'Pending');
+  emit([{ L: lKubelet[ni] }], P.dark);
+  event(`Scheduled ${name} → ${node.name}`);
+  termOut(() => L(`→ ReplicaSet criou pod/${name} no worker-${ni + 1}`, `→ ReplicaSet created pod/${name} on worker-${ni + 1}`));
+  setTimeout(() => { if (pod.state === 'Pending') { setState(pod, 'Running'); event(`Started ${name} (${node.name})`); } }, 1300);
+}
+
+function terminatePod(pod, reason) {
+  if (pod.state === 'Terminating') return;
+  setState(pod, 'Terminating'); pod.target = 0;
+  if (reason) event(() => `${tr(reason)} ${pod.name}`);
+}
+function removePod(pod) {
+  pod.g.parent.remove(pod.g);
+  pod.g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== edgeMat) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
+  dropLink(pod.link);
+  if (slots[pod.slot] === pod) slots[pod.slot] = null;
+  if (selected.pod === pod) select('cluster');
+}
+
+const alive = () => slots.filter(p => p && (p.state === 'Pending' || p.state === 'Running'));
+const running = () => slots.filter(p => p && p.state === 'Running');
+
+// Loop de reconciliação do ReplicaSet (self-healing)
+function reconcile() {
+  let live = alive().length;
+  for (const i of SLOT_ORDER) {
+    if (live >= desired) break;
+    if (!slots[i]) { createPod(i); live++; }
+  }
+  for (const i of [...SLOT_ORDER].reverse()) {
+    if (live <= desired) break;
+    const p = slots[i];
+    if (p && (p.state === 'Pending' || p.state === 'Running')) { terminatePod(p, 'Scale down:'); termOut(`→ pod/${p.name} terminating (scale down)`); live--; }
+  }
+}
+setInterval(reconcile, 800);
+
+// ================= UI: Réplicas (1 a 6) =================
+const podScaleSlider = document.getElementById('pod-scale-slider');
+function scalePodsTo(targetCount) {
+  const n = Math.max(1, Math.min(6, targetCount));
+  podScaleSlider.value = String(n);
+  const dir = n > desired ? 'Scale Up' : n < desired ? 'Scale Down' : null;
+  desired = n;
+  document.getElementById('pod-count-badge').textContent = `${n} Pod${n > 1 ? 's' : ''}`;
+  const split = `(Node 01: ${Math.ceil(n / 2)} | Node 02: ${Math.floor(n / 2)})`;
+  if (dir) event(() => L(`${dir}: ReplicaSet ajustado para ${n} Pods ${split}.`, `${dir}: ReplicaSet set to ${n} Pods ${split}.`));
+  if (dir) kubectl(() => L(`# ${dir}: o ReplicaSet passa a manter ${n} réplicas do pod web`, `# ${dir}: the ReplicaSet now keeps ${n} replicas of the web pod`),
+    `kubectl scale deployment web --replicas=${n} -n producao`, 'deployment.apps/web scaled');
+  reconcile();
+}
+podScaleSlider.addEventListener('input', e => scalePodsTo(+e.target.value));
+
+// ================= UI: Falha / Self-Healing =================
+document.getElementById('btn-chaos').onclick = () => {
+  const r = running();
+  if (!r.length) return event(['Nenhum pod Running para falhar.', 'No Running pod to fail.']);
+  const pod = r[Math.floor(Math.random() * r.length)];
+  setState(pod, 'Failed');
+  const seen = `${alive().length}/${desired}`;
+  kubectl(() => L(`# Falha: o pod é removido; o ReplicaSet vê ${seen} réplicas e cria outro (self-healing)`, `# Failure: the pod is removed; the ReplicaSet sees ${seen} replicas and creates another (self-healing)`),
+    `kubectl delete pod ${pod.name} -n producao`, `pod "${pod.name}" deleted`);
+  event(() => L(`⚠ ${pod.name} em CrashLoopBackOff — controller-manager iniciando self-healing.`, `⚠ ${pod.name} in CrashLoopBackOff — controller-manager starting self-healing.`));
+  emit([{ L: lCtrl, rev: true }, { L: lKubelet[pod.node] }], P.red, null, 7);
+  setTimeout(() => terminatePod(pod, ['Removendo pod falho', 'Removing failed pod']), 1500);
+};
+
+// ================= UI: Tráfego =================
+let trafficOn = true, rr = 0;
+const btnTraffic = document.getElementById('btn-traffic');
+const trafficLabel = () => `${L('Tráfego Live', 'Live Traffic')}: ${trafficOn ? 'ON' : 'OFF'}`;
+btnTraffic.onclick = () => {
+  trafficOn = !trafficOn;
+  btnTraffic.textContent = trafficLabel();
+  btnTraffic.style.background = trafficOn ? '#5E8B5E' : '#9C9188';
+};
+function spawnRequest() {
+  const r = running();
+  if (!r.length) return emit([{ L: lIngSvc }], P.green, p => (failPart(p), true));
+  const pod = r[rr++ % r.length];
+  const p = emit([{ L: lIngSvc }, { L: lProxy[pod.node] }, { L: pod.link }], P.green, p => {
+    if (pod.state !== 'Running') return failPart(p), true;
+    pod.served++; pod.flash = 1; stats.ok++;
+    stats.lat += 12 + 30 / Math.max(1, running().length) + Math.random() * 8;
+  });
+  p.check = () => pod.state === 'Running' || (failPart(p), false);
+}
+
+// ================= UI: Explodir camadas =================
+let explode = 0;
+document.getElementById('explode-slider').addEventListener('input', e => {
+  explode = e.target.value / 100;
+  document.getElementById('explode-val').textContent = `${e.target.value}%`;
+});
+const clamp01 = v => Math.max(0, Math.min(1, v));
+
+// ================= UI: Modo de visualização =================
+function segSelect(container, btn) { container.querySelectorAll('.seg').forEach(b => b.classList.toggle('on', b === btn)); }
+const modes = document.getElementById('view-modes');
+modes.onclick = e => {
+  const b = e.target.closest('[data-mode]'); if (!b) return;
+  viewMode = b.dataset.mode; segSelect(modes, b); applyMode(world);
+};
+
+document.getElementById('chk-clabels').onchange = e => {
+  showCLabels = e.target.checked;
+  world.traverse(o => { if (o.userData.cLabel) o.visible = showCLabels; });
+};
+
+// ================= UI: Menu ON/OFF =================
+const menuBtn = document.getElementById('menu-toggle');
+function setMenu(on) {
+  menuBtn.setAttribute('aria-checked', String(on));
+  document.getElementById('menu-state').textContent = on ? 'ON' : 'OFF';
+  document.getElementById('panel').classList.toggle('off', !on);
+}
+menuBtn.onclick = () => setMenu(menuBtn.getAttribute('aria-checked') !== 'true');
+addEventListener('keydown', e => { if (e.key.toLowerCase() === 'm' && !e.target.closest('input, textarea')) menuBtn.click(); });
+
+// ================= UI: Auto-rotação e câmeras =================
+const btnRotate = document.getElementById('btn-rotate');
+const rotateLabel = () => `${L('Auto-Rotação', 'Auto-Rotate')}: ${controls.autoRotate ? 'ON' : 'OFF'}`;
+btnRotate.onclick = () => {
+  controls.autoRotate = !controls.autoRotate;
+  btnRotate.textContent = rotateLabel();
+  btnRotate.style.background = controls.autoRotate ? '#4F3A26' : '';
+  btnRotate.style.color = controls.autoRotate ? '#fff' : '';
+};
+const CAMS = {
+  overview: [V(6, 21, 34), V(5, 0, 2)],
+  cp: [V(-11, 12, 15), V(-11, 0.5, 0)],
+  workers: [V(10.5, 13, 17), V(10.5, 0.5, 0)],
+  top: [V(1, 40, 0.5), V(1, 0, 0)],
+  containers: [V(13, 8, 14), V(13, 1.6, 0)],
+  terminal: [V(-1, 11, 19), V(-1, 0, 9.6)]
+};
+let camTween = null;
+const cams = document.getElementById('cams');
+cams.onclick = e => {
+  const b = e.target.closest('[data-cam]'); if (!b) return;
+  segSelect(cams, b);
+  const [pos, tgt] = CAMS[b.dataset.cam];
+  zoomDist = null;
+  camTween = { p0: camera.position.clone(), t0: controls.target.clone(), pos, tgt, k: 0 };
+};
+
+// ================= Inspeção =================
+const INFO = {
+  cluster: ['CLUSTER', 'Kubernetes Cluster Architecture', ['Clique em qualquer componente 3D (kube-apiserver, etcd, scheduler, controller-manager, kubelet, kube-proxy, Ingress, Service, Pods, Containers ou PVC) para inspecionar sua arquitetura.', 'Click any 3D component (kube-apiserver, etcd, scheduler, controller-manager, kubelet, kube-proxy, Ingress, Service, Pods, Containers or PVC) to inspect its architecture.']],
+  controlplane: ['CONTROL PLANE', 'Control Plane', ['Cérebro do cluster: decide o estado desejado, agenda Pods e reage a eventos.', 'The brain of the cluster: decides the desired state, schedules Pods and reacts to events.']],
+  apiserver: ['CONTROL PLANE', 'kube-apiserver', ['Porta de entrada do cluster: valida e persiste todas as requisições REST no etcd e notifica os demais componentes via watch.', 'Front door of the cluster: validates and persists every REST request in etcd and notifies the other components via watch.']],
+  etcd: ['STORAGE', 'etcd', ['Banco chave-valor distribuído (consenso Raft) que guarda todo o estado do cluster.', 'Distributed key-value store (Raft consensus) that holds the whole cluster state.']],
+  scheduler: ['CONTROL PLANE', 'kube-scheduler', ['Escolhe em qual node cada novo Pod roda, avaliando recursos, afinidades e taints.', 'Chooses which node each new Pod runs on, weighing resources, affinities and taints.']],
+  controller: ['CONTROL PLANE', 'kube-controller-manager', ['Executa os loops de reconciliação (ReplicaSet, Node, Endpoints). É ele que recria Pods após falhas (self-healing).', 'Runs the reconciliation loops (ReplicaSet, Node, Endpoints). It recreates Pods after failures (self-healing).']],
+  cloudctrl: ['CONTROL PLANE', 'cloud-controller-manager', ['Integra o cluster ao provedor de nuvem: load balancers, rotas e volumes.', 'Integrates the cluster with the cloud provider: load balancers, routes and volumes.']],
+  ingress: [['REDE', 'NETWORK'], 'Ingress / Load Balancer', ['Recebe o tráfego HTTP(S) externo e roteia para os Services conforme host e path.', 'Receives external HTTP(S) traffic and routes it to Services by host and path.']],
+  service: [['REDE', 'NETWORK'], 'Service (ClusterIP + DNS)', ['IP virtual estável com nome DNS que balanceia as requisições entre os Pods saudáveis (Endpoints).', 'Stable virtual IP with a DNS name that load-balances requests across healthy Pods (Endpoints).']],
+  node: ['WORKER', 'Worker Node', ['Máquina que executa os Pods. Roda kubelet, kube-proxy e o container runtime.', 'Machine that runs the Pods. Runs kubelet, kube-proxy and the container runtime.']],
+  kubelet: ['WORKER', 'kubelet', ['Agente do node: recebe PodSpecs do API server e garante que os containers estejam rodando e saudáveis.', 'Node agent: receives PodSpecs from the API server and makes sure containers are running and healthy.']],
+  proxy: [['REDE', 'NETWORK'], 'kube-proxy', ['Programa regras iptables/IPVS no node para encaminhar o tráfego do Service até os Pods.', 'Programs iptables/IPVS rules on the node to forward Service traffic to the Pods.']],
+  pvc: ['STORAGE', 'PersistentVolumeClaim', ['Volume persistente montado nos Pods do node; os dados sobrevivem à recriação dos Pods.', 'Persistent volume mounted into the node Pods; data survives Pod recreation.']],
+  terminal: [['DIDÁTICO', 'TEACHING'], 'Terminal kubectl', ['Cada ação no simulador (escalar, falhar pod, filtrar namespace, clicar em componentes) aparece aqui como o comando kubectl equivalente.', 'Every action in the simulator (scaling, failing a pod, filtering a namespace, clicking components) shows up here as the equivalent kubectl command.']]
+};
+let selected = 'cluster';
+const $ = id => document.getElementById(id);
+function select(s) { selected = s; renderInfo(); termFor(s); }
+$('info-close').onclick = () => select('cluster');
+
+function nodeOf(key) { const m = /(\d)$/.exec(key); return m ? +m[1] : null; }
+const KEY_TYPE = { apiserver: 'control', scheduler: 'control', controller: 'control', cloudctrl: 'control', controlplane: 'control',
+  etcd: 'storage', pvc: 'storage', ingress: 'network', service: 'network', proxy: 'network', kubelet: 'agent' };
+function renderInfo() {
+  let tagType = null, tag, title, desc, health = ['● Healthy', '#5E8B5E'], metrics = '';
+  if (typeof selected === 'object') {
+    const p = selected.pod, ci = selected.c;
+    health = { Running: ['● Running', '#5E8B5E'], Pending: ['● ContainerCreating', '#B07D1A'], Failed: ['● CrashLoopBackOff', '#A8443A'], Terminating: ['● Terminating', '#9C9188'] }[p.state];
+    if (ci === null) {
+      tag = 'POD'; tagType = 'pod'; title = p.name;
+      const cn = p.spec.containers.map(c => c.name).join(' + ');
+      desc = L(`Pod do ${p.spec.kind} no namespace "${p.spec.ns}", ${nodes[p.node].name}. Containers: ${cn} (clique num deles para inspecionar).`,
+               `Pod of ${p.spec.kind} in namespace "${p.spec.ns}", ${nodes[p.node].name}. Containers: ${cn} (click one to inspect it).`);
+      metrics = `ns ${p.spec.ns} · ${L('idade', 'age')} ${((performance.now() - p.born) / 1000).toFixed(0)}s · ${L('req atendidas', 'req served')} ${p.served}`;
+    } else {
+      const c = p.spec.containers[ci];
+      tag = 'CONTAINER'; tagType = ci ? 'sidecar' : 'app'; title = c.name;
+      desc = `${tr(c.role)} ${L('Fica no pod', 'Lives in pod')} ${p.name}, ${nodes[p.node].name}.`;
+      const up = p.state === 'Running';
+      if (p.state === 'Failed') health = ci === 0 ? ['● Terminated (OOMKilled)', '#A8443A'] : ['● Running', '#5E8B5E'];
+      metrics = `image ${c.image} · ${L('porta', 'port')} ${c.port}\nCPU ${up ? (ci ? 5 : 20) + Math.round(p.flash * (ci ? 10 : 120)) : 0}m · mem ${up ? (ci ? 18 : 48) + (p.served % 16) : 0}Mi · restarts ${p.state === 'Failed' && ci === 0 ? 1 : 0}`;
+    }
+  } else {
+    const n = nodeOf(selected), key = selected.replace(/\d$/, '');
+    [tag, title, desc] = INFO[key].map(tr); tagType = KEY_TYPE[key];
+    if (n !== null) {
+      title += ` · ${nodes[n].name}`;
+      const pods = allPods().filter(p => p.node === n);
+      metrics = `${L('pods no node', 'pods on node')}: ${pods.length} · running: ${pods.filter(p => p.state === 'Running').length}`;
+    } else if (key === 'service' || key === 'ingress') metrics = `endpoints: ${running().length} · ok ${stats.ok} · 5xx ${stats.err}`;
+    else if (key === 'etcd') metrics = `commits Raft: ${stats.raft}`;
+    else if (key === 'controller') metrics = `${L('réplicas desejadas', 'desired replicas')} ${desired} · ${L('vivas', 'alive')} ${alive().length}`;
+    else metrics = `nodes Ready: 2 · pods running: ${running().length}/${desired}`;
+    if (slots.some(p => p && p.state === 'Failed')) health = ['● Self-Healing', '#A8443A'];
+  }
+  const tc = tagType ? TYPE[tagType].hex : P.cp;
+  $('info-tag').style.background = css(tc); $('info-tag').style.color = tagType === 'pod' || tagType === 'agent' ? '#3B2A1C' : '#fff';
+  $('info-tag').textContent = tag; $('info-title').textContent = title; $('info-desc').textContent = desc;
+  $('info-health').textContent = health[0]; $('info-health').style.color = health[1];
+  $('info-metrics').textContent = metrics;
+}
+
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+function pick(e) {
+  mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hits = ray.intersectObjects(world.children, true)
+    .map(h => h.object.userData.cLabel ? h.object.parent : h.object)   // rótulo → seu container
+    .filter(o => o.isMesh && o.visible !== false);
+  for (const o0 of hits) {
+    const pod = o0.userData.pod;
+    if (pod) {
+      // o vidro do Pod fica na frente: se o raio também passa por um container dele, prioriza o container
+      const c = hits.find(o => o.userData.pod === pod && o.userData.cidx !== undefined);
+      return { pod, c: c ? c.userData.cidx : null };
+    }
+    const h = { object: o0 };
+    for (let o = h.object; o; o = o.parent) if (o.userData.info) return o.userData.info;
+  }
+  return null;
+}
+let downAt = null;
+renderer.domElement.addEventListener('pointerdown', e => downAt = [e.clientX, e.clientY]);
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+  select(pick(e) || 'cluster');
+});
+renderer.domElement.addEventListener('pointermove', e => {
+  if (e.buttons) return;
+  renderer.domElement.style.cursor = pick(e) ? 'pointer' : 'grab';
+});
+
+// ================= Eventos / status =================
+let lastEvent = ['Cluster inicializado: Deployment "web" com 4 réplicas.', 'Cluster started: Deployment "web" with 4 replicas.'];
+function event(msg) { lastEvent = msg; }
+function renderStatus() {
+  const r = running().length, failed = slots.some(p => p && p.state === 'Failed');
+  const health = failed ? `<b style="color:#A8443A">${L('Alerta: self-healing em andamento', 'Alert: self-healing in progress')}</b>`
+    : r < desired ? `<b style="color:#B07D1A">${L('Reconciliando réplicas…', 'Reconciling replicas…')}</b>` : L('Cluster saudável', 'Cluster healthy');
+  $('status-line').innerHTML = `<b>Status:</b> ${health} • 2 Nodes Ready • ${r} Pods Running • ${stats.ok} req OK • ${stats.err} ${L('erros', 'errors')}` +
+    (stats.ok ? ` • ${(stats.lat / stats.ok).toFixed(0)} ms` : '');
+  $('event-line').innerHTML = `<b>${L('Evento K8s', 'K8s Event')}:</b> ${tr(lastEvent)}`;
+}
+
+// ================= Terminal kubectl (didático) =================
+// Placa no chão, na frente do cluster: mostra o comando equivalente à última ação.
+const termCanvas = document.createElement('canvas'); termCanvas.width = 1940; termCanvas.height = 340;
+const termTex = new THREE.CanvasTexture(termCanvas); termTex.anisotropy = 8;
+const termGroup = new THREE.Group(); termGroup.position.set(-1, 0, 10.1); world.add(termGroup);
+solid(puffBox(20.4, 0.3, 3.7, 0.12), 0x1E1712, termGroup, 0, 0.15, 0, 'terminal');
+const termScreen = new THREE.Mesh(new THREE.PlaneGeometry(19.4, 3.4), new THREE.MeshBasicMaterial({ map: termTex }));
+termScreen.rotation.x = -Math.PI / 2; termScreen.position.y = 0.31; termScreen.userData.flat = true;
+termGroup.add(termScreen);
+
+let term = { comment: '', cmd: '', out: [], typed: 0, dirty: true }, blink = true;
+function kubectl(comment, cmd, ...out) { term = { comment, cmd, out, typed: 0, dirty: true }; drawPanelTerm(); }
+function termOut(line) { term.out.push(line); if (term.out.length > 3) term.out.shift(); term.dirty = true; drawPanelTerm(); }
+function drawPanelTerm() { $('cmd-box').textContent = [tr(term.comment), '$ ' + term.cmd, ...term.out.map(tr)].join('\n'); }
+function drawTerm() {
+  const x = termCanvas.getContext('2d');
+  x.fillStyle = '#1E1712'; x.fillRect(0, 0, 1940, 340);
+  x.fillStyle = '#2E241C'; x.fillRect(0, 0, 1940, 46);
+  ['#A8443A', '#D9A441', '#5E8B5E'].forEach((c, i) => { x.fillStyle = c; x.beginPath(); x.arc(30 + i * 34, 23, 10, 0, 7); x.fill(); });
+  x.textBaseline = 'middle';
+  x.font = '600 26px Consolas, monospace'; x.fillStyle = '#9C9188';
+  x.fillText(L('terminal — kubectl   (cada ação no simulador mostra aqui o comando equivalente)', 'terminal — kubectl   (every action in the simulator shows the equivalent command here)'), 140, 24);
+  x.font = 'bold 34px Consolas, "Courier New", monospace';
+  x.fillStyle = '#8FB58F'; x.fillText(tr(term.comment), 24, 86);
+  x.fillStyle = '#E8C99A'; x.fillText('$', 24, 142);
+  const done = term.typed >= term.cmd.length;
+  x.fillStyle = '#FFFFFF'; x.fillText(term.cmd.slice(0, Math.floor(term.typed)) + (!done || blink ? '▌' : ' '), 64, 142);
+  if (done) {
+    const outs = term.out.map(tr);
+    const lines = outs.length > 3 ? [...outs.slice(0, 2), L(`… +${outs.length - 2} linhas (lista completa no painel)`, `… +${outs.length - 2} lines (full list in the panel)`)] : outs;
+    x.fillStyle = '#CFC4B5'; lines.forEach((l, i) => x.fillText(l, 24, 196 + i * 50));
+  }
+  termTex.needsUpdate = true; term.dirty = false;
+}
+
+// Comando equivalente ao clicar em cada componente
+const CMDS = {
+  apiserver: [['# Saúde do API server (todo kubectl passa por ele)', '# API server health (every kubectl goes through it)'], 'kubectl get --raw /readyz', 'ok'],
+  etcd: [['# etcd roda como pod estático no namespace kube-system', '# etcd runs as a static pod in the kube-system namespace'], 'kubectl get pods -n kube-system -l component=etcd', 'etcd-cp   1/1   Running'],
+  scheduler: [['# O scheduler também é um pod do kube-system', '# The scheduler is also a kube-system pod'], 'kubectl get pods -n kube-system -l component=kube-scheduler', 'kube-scheduler-cp   1/1   Running'],
+  controller: [['# Controller-manager: roda os loops de reconciliação', '# Controller-manager: runs the reconciliation loops'], 'kubectl get pods -n kube-system -l component=kube-controller-manager', 'kube-controller-manager-cp   1/1   Running'],
+  cloudctrl: [['# Integração com o provedor de nuvem', '# Cloud provider integration'], 'kubectl get pods -n kube-system -l component=cloud-controller-manager', 'cloud-controller-manager-cp   1/1   Running'],
+  controlplane: [['# Componentes do control plane', '# Control plane components'], 'kubectl get componentstatuses', 'scheduler Healthy · controller-manager Healthy · etcd-0 Healthy'],
+  ingress: [['# Regras de entrada HTTP do namespace producao', '# HTTP ingress rules of the producao namespace'], 'kubectl get ingress -n producao', 'web   nginx   web.exemplo.com   80'],
+  service: [['# Endpoints = IPs dos pods saudáveis atrás do Service', '# Endpoints = IPs of the healthy pods behind the Service'], 'kubectl get endpoints web -n producao', () => `web   ${running().length} endpoints   ${running().map((p, i) => '10.244.' + (p.node + 1) + '.' + (10 + p.slot)).join(',')}`],
+  pvc: [['# Volume persistente do namespace producao', '# Persistent volume of the producao namespace'], 'kubectl get pvc -n producao', 'data-web   Bound   pv-001   5Gi   RWO'],
+  terminal: [['# Este é o terminal didático do simulador', '# This is the simulator teaching terminal'], 'kubectl version --short', 'Client v1.31 · Server v1.31'],
+};
+function termFor(s) {
+  if (s === 'cluster') return;
+  if (typeof s === 'object') {
+    const p = s.pod, ns = p.spec.ns;
+    if (s.c === null) return kubectl(() => L(`# Detalhes do pod (namespace ${ns})`, `# Pod details (namespace ${ns})`), `kubectl describe pod ${p.name} -n ${ns}`,
+      () => `Status: ${p.state} · Node: worker-${p.node + 1} · ${L('Controlado por', 'Controlled by')}: ${p.spec.kind}`, `Containers: ${p.spec.containers.map(c => c.name).join(', ')}`);
+    const c = p.spec.containers[s.c];
+    return kubectl(() => L(`# Logs do container ${c.name} (um pod pode ter vários containers → -c)`, `# Logs of container ${c.name} (a pod can have several containers → -c)`), `kubectl logs ${p.name} -c ${c.name} -n ${ns} --tail=2`, ...c.logs);
+  }
+  const n = nodeOf(s), key = s.replace(/\d$/, '');
+  if (key === 'node') return kubectl(['# Detalhes do worker node', '# Worker node details'], `kubectl describe node worker-${n + 1}`, `Ready · pods: ${allPods().filter(p => p.node === n).length} · kubelet v1.31`);
+  if (key === 'kubelet') return kubectl(['# O kubelet é um serviço do sistema no node, não um pod', '# kubelet is a system service on the node, not a pod'], `ssh worker-${n + 1} systemctl status kubelet`, 'active (running)');
+  if (key === 'proxy') return kubectl(['# kube-proxy roda como DaemonSet no kube-system', '# kube-proxy runs as a DaemonSet in kube-system'], 'kubectl get pods -n kube-system -l k8s-app=kube-proxy', `kube-proxy-w${n + 1}   1/1   Running   worker-${n + 1}`);
+  if (key === 'pvc') return kubectl(...CMDS.pvc);
+  const c = CMDS[key]; if (c) kubectl(c[0], c[1], typeof c[2] === 'function' ? c[2]() : c[2]);
+}
+
+// Filtro de namespace: destaca os pods do namespace escolhido e esmaece os demais
+let nsFilter = 'all';
+function dimPod(p) {
+  const dim = nsFilter !== 'all' && p.spec.ns !== nsFilter;
+  p.g.traverse(o => {
+    const m = o.material;
+    if (!m || m === edgeMat) return;
+    if (o.userData.op0 === undefined) { o.userData.op0 = m.opacity; o.userData.tr0 = m.transparent; }
+    const base = o === p.glass ? GLASS[p.state][1] : o.userData.op0;
+    const tr = dim || o.userData.tr0;
+    if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; }
+    m.opacity = dim ? base * 0.15 : base;
+  });
+}
+const nsBox = $('ns-filter');
+function renderNsButtons() {
+  nsBox.innerHTML = `<button class="seg${nsFilter === 'all' ? ' on' : ''}" data-ns="all">${L('Todos', 'All')} (-A)</button>` + Object.entries(NS).map(([k, v]) =>
+    `<button class="seg flex items-center justify-center gap-1${nsFilter === k ? ' on' : ''}" data-ns="${k}"><i class="swatch" style="background:${css(v.hex)}"></i>${k}</button>`).join('');
+}
+nsBox.onclick = e => {
+  const b = e.target.closest('[data-ns]'); if (!b) return;
+  segSelect(nsBox, b); nsFilter = b.dataset.ns;
+  allPods().forEach(dimPod);
+  const list = allPods().filter(p => nsFilter === 'all' || p.spec.ns === nsFilter);
+  const row = p => {
+    const n = p.spec.containers.length, up = p.state === 'Running' ? n : 0;
+    return `${nsFilter === 'all' ? p.spec.ns.padEnd(14) : ''}${p.name.padEnd(24)}${up}/${n}   ${p.state.padEnd(12)}worker-${p.node + 1}`;
+  };
+  const out = list.map(row);
+  if (nsFilter === 'kube-system') out.push(['+ pods estáticos do control plane: etcd-cp, kube-apiserver-cp, kube-scheduler-cp…', '+ control plane static pods: etcd-cp, kube-apiserver-cp, kube-scheduler-cp…']);
+  if (nsFilter === 'all') kubectl(['# Todos os namespaces: cada um isola nomes, permissões (RBAC) e quotas', '# All namespaces: each one isolates names, permissions (RBAC) and quotas'], 'kubectl get pods -A', ...out);
+  else { const f = nsFilter; kubectl(() => `# Namespace ${f}: ${tr(NS[f].desc)}`, `kubectl get pods -n ${f}`, ...out); }
+};
+
+// ================= Loop principal =================
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const clock = new THREE.Clock();
+let reqAcc = 0, raftAcc = 0, apiAcc = 0, uiAcc = 0;
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
+
+  // camadas explodidas
+  const eN = clamp01(explode / 0.33), eP = clamp01((explode - 0.33) / 0.33), eC = clamp01((explode - 0.66) / 0.34);
+  cp.position.y = eN * 2.2;
+  nodes.forEach(n => n.g.position.y = eN * 2.2);
+
+  for (const p of allPods()) {
+    const s = THREE.MathUtils.lerp(p.g.scale.x, p.target, dt * 6);
+    p.g.scale.setScalar(s);
+    if (p.state === 'Terminating' && s < 0.03) { removePod(p); continue; }
+    p.g.position.y = 0.4 + eP * 2.4;
+    p.cg.position.y = eC * 2.8;
+    p.g.position.x = p.baseX + (p.state === 'Failed' ? Math.sin(t * 40) * 0.06 : 0);
+    p.flash = Math.max(0, p.flash - dt * 4);
+    p.containers.forEach((c, i) => {
+      const sel = selected.pod === p && selected.c === i ? 0.18 + Math.sin(t * 6) * 0.08 : 0; // container selecionado pulsa
+      c.material.emissive.setRGB(p.flash * 0.15 + sel, p.flash * 0.3 + sel, p.flash * 0.15 + sel * 0.6);
+    });
+  }
+  links.forEach(L => updateLink(L));
+
+  // fluxos
+  if (trafficOn) {
+    reqAcc += dt * 3;
+    while (reqAcc >= 1) { spawnRequest(); reqAcc--; }
+  }
+  raftAcc += dt;
+  if (raftAcc > 1.1) { raftAcc = 0; emit([{ L: lEtcd }], P.blue, () => { stats.raft++; emit([{ L: lEtcd, rev: true }], P.blue, null, 6); }, 6); }
+  apiAcc += dt;
+  if (apiAcc > 1.8) { apiAcc = 0; emit([{ L: lKubelet[Math.random() < 0.5 ? 0 : 1] }], P.dark, null, 7); emit([{ L: lApiIng }], P.dark, null, 7); }
+  stepParts(dt);
+
+  // zoom suave (aproximação exponencial: rápido no início, desacelera no fim)
+  if (zoomDist !== null && !camTween) {
+    const off = camera.position.clone().sub(controls.target), d = off.length();
+    const nd = THREE.MathUtils.lerp(d, zoomDist, 1 - Math.exp(-dt * 7));
+    camera.position.copy(controls.target).add(off.setLength(nd));
+    if (Math.abs(nd - zoomDist) < 0.005) zoomDist = null;
+  }
+
+  // câmera
+  if (camTween) {
+    camTween.k = Math.min(1, camTween.k + dt * 1.3);
+    const k = 1 - Math.pow(1 - camTween.k, 3);
+    camera.position.lerpVectors(camTween.p0, camTween.pos, k);
+    controls.target.lerpVectors(camTween.t0, camTween.tgt, k);
+    if (camTween.k >= 1) camTween = null;
+  }
+
+  // terminal: efeito de digitação + cursor piscando
+  if (term.typed < term.cmd.length) { term.typed += dt * 45; term.dirty = true; }
+  if ((t % 1 < 0.5) !== blink) { blink = !blink; term.dirty = true; }
+  if (term.dirty) drawTerm();
+
+  uiAcc += dt;
+  if (uiAcc > 0.25) { uiAcc = 0; renderStatus(); renderInfo(); }
+
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+// Pods de outros namespaces (exemplo): node-exporter (monitoramento) e coredns (kube-system), menores, no fundo de cada node
+nodes.forEach((n, ni) => SYS.forEach((spec, k) =>
+  sysPods.push(buildPod(spec, ni, 0.6 + k * 2.9, -2.85, spec.prefix + Math.random().toString(36).slice(2, 7), 0.6))));
+
+kubectl(['# 3 namespaces: producao (app), monitoramento e kube-system. Deploy da aplicação:', '# 3 namespaces: producao (app), monitoramento and kube-system. Deploying the app:'], 'kubectl apply -f web-deployment.yaml -n producao', 'deployment.apps/web created');
+scalePodsTo(4);
+
+// ================= Troca de idioma =================
+const langBtn = $('lang-toggle');
+function applyLang() {
+  document.documentElement.lang = L('pt-BR', 'en');
+  document.querySelectorAll('[data-en]').forEach(el => {
+    if (el.dataset.pt === undefined) el.dataset.pt = el.innerHTML;
+    el.innerHTML = lang === 'en' ? el.dataset.en : el.dataset.pt;
+  });
+  langBtn.setAttribute('aria-checked', String(lang === 'en'));
+  menuBtn.title = L('Mostrar/esconder menu (tecla M)', 'Show/hide menu (M key)');
+  btnTraffic.textContent = trafficLabel(); btnRotate.textContent = rotateLabel();
+  renderLegends(); renderNsButtons(); renderInfo(); renderStatus();
+  term.dirty = true; drawPanelTerm();
+  try { localStorage.setItem('k8s3d-lang', lang); } catch (e) {}
+}
+langBtn.onclick = () => { lang = lang === 'en' ? 'pt' : 'en'; applyLang(); };
+applyLang();
+frame();
+</script>
+</body>
+</html>
