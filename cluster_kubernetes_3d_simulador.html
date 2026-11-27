@@ -23,6 +23,8 @@
   #lang-toggle .sw { background: #4F3A26; }
   #lang-toggle[aria-checked=false] .lang-pt, #lang-toggle[aria-checked=true] .lang-en { color: #3B2A1C; }
   #lang-toggle .lang-pt, #lang-toggle .lang-en { color: #B5A797; }
+  #left-top, #info-card { transition: transform .3s ease, opacity .3s ease; }
+  .hide-left { transform: translateX(calc(-100% - 24px)); opacity: 0; pointer-events: none; }
   #panel.off { transform: translateX(calc(100% + 24px)); opacity: 0; pointer-events: none; }
   .swatch { width: 11px; height: 11px; border-radius: 3px; flex: none; border: 1px solid rgba(59,42,28,.25); }
 </style>
@@ -30,7 +32,7 @@
 <body>
 <div id="scene"></div>
 
-<div class="fixed top-4 left-4 w-[290px] max-w-[calc(100vw-32px)] flex flex-col gap-2">
+<div id="left-top" class="fixed top-4 left-4 w-[290px] max-w-[calc(100vw-32px)] flex flex-col gap-2">
 <!-- Título -->
 <div class="card px-3 py-2.5">
   <div class="flex items-center gap-1.5 text-[13px] font-bold">
@@ -66,10 +68,16 @@
 </div>
 
 <!-- Idioma PT/EN + mostrar/esconder menu -->
-<div class="fixed top-4 right-4 z-20 flex items-center gap-2">
+<div class="fixed top-4 right-4 z-20 flex flex-wrap justify-end items-center gap-2 max-w-[calc(100vw-32px)]">
   <button id="lang-toggle" role="switch" aria-checked="false" title="Português / English"
     class="card flex items-center gap-2 px-3 py-1.5 text-[11px] font-bold">
     <span class="lang-pt">PT</span><span class="sw"><i></i></span><span class="lang-en">EN</span>
+  </button>
+  <button id="title-toggle" role="switch" aria-checked="true" class="card flex items-center gap-2 px-3 py-1.5 text-[11px] font-bold">
+    <span data-en='Title'>Título</span><span class="sw"><i></i></span><span class="sw-state w-6 text-left">ON</span>
+  </button>
+  <button id="data-toggle" role="switch" aria-checked="true" class="card flex items-center gap-2 px-3 py-1.5 text-[11px] font-bold">
+    <span data-en='Data'>Dados</span><span class="sw"><i></i></span><span class="sw-state w-6 text-left">ON</span>
   </button>
   <button id="menu-toggle" role="switch" aria-checked="true" title="Mostrar/esconder menu (tecla M)"
     class="card flex items-center gap-2 px-3 py-1.5 text-[11px] font-bold">
@@ -127,7 +135,9 @@
   <div id="ns-filter" class="grid grid-cols-2 gap-1 mb-3"></div>
 
   <div class="text-[10.5px] font-semibold text-[#6B543E] mb-1" data-en='Terminal — last kubectl command'>Terminal — último comando kubectl</div>
-  <pre id="cmd-box" class="text-[9.5px] leading-snug bg-[#1E1712] text-[#EDE3D6] rounded-lg px-2 py-1.5 mb-3 whitespace-pre-wrap break-all font-mono"></pre>
+  <button id="btn-docker" class="w-full mb-1.5 text-[10.5px] font-mono font-semibold rounded-lg px-2 py-1.5 bg-[#1E1712] text-[#E8C99A] hover:opacity-90"
+    title="Lista todos os containers (rodando e parados) dos nodes">$ docker ps -a</button>
+  <pre id="cmd-box" class="text-[9.5px] leading-snug bg-[#1E1712] text-[#EDE3D6] rounded-lg px-2 py-1.5 mb-3 whitespace-pre font-mono max-h-64 overflow-auto"></pre>
 
   <div class="text-[10.5px] font-semibold text-[#6B543E] mb-1" data-en='Quick Cameras'>Câmeras Rápidas</div>
   <div id="cams" class="grid grid-cols-2 gap-1">
@@ -170,7 +180,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // Namespaces de exemplo: separam logicamente os recursos do cluster (nomes, permissões, quotas).
 const NS = {
-  producao:      { hex: 0x2A9D8F, desc: ['aplicação web (Deployment web: nginx + log-agent)', 'web application (Deployment web: nginx + log-agent)'] },
+  prod:      { hex: 0x2A9D8F, desc: ['aplicação web (Deployment web: nginx + log-agent)', 'web application (Deployment web: nginx + log-agent)'] },
   monitoramento: { hex: 0xC2648B, desc: ['observabilidade (DaemonSet node-exporter, 1 pod por node)', 'observability (DaemonSet node-exporter, 1 pod per node)'] },
   'kube-system': { hex: 0x6B7280, desc: ['componentes do próprio Kubernetes (coredns + control plane)', 'Kubernetes own components (coredns + control plane)'] }
 };
@@ -302,7 +312,7 @@ function puffCyl(rTop, rBot, h, radial = 32) {
 // ================= Plataforma base =================
 solid(puffBox(40, 0.5, 24), P.base, world, 0, -0.25, 0);
 solid(puffBox(41, 0.25, 25), P.rim, world, 0, -0.62, 0);
-const title = textCanvas('K8s CLUSTER', '#3B2A1C', 120, 900);
+const title = textCanvas('K8S Cluster', '#3B2A1C', 120, 900);
 const titleSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: title.t, transparent: true }));
 titleSprite.scale.set(1.8 * title.aspect, 1.8, 1); titleSprite.position.set(1, 5, -13);
 scene.add(titleSprite);
@@ -336,7 +346,15 @@ floorText('cloud-ctrl', cp, 3.4, 0.42, 4.6, 0.38, LABEL);
 const ingress = solid(puffBox(3.3, 1.2, 2.0), P.green, world, -1.5, 0.6, -6, 'ingress');
 floorText('INGRESS / LB', world, -1.5, 0.02, -4.4, 0.4, '#3B2A1C');
 const service = solid(puffCyl(1.9, 1.9, 1.4, 6), P.green, world, -1.5, 0.7, 0.4, 'service');
-floorText('SERVICE (DNS)', world, -1.5, 0.02, 2.8, 0.4, '#3B2A1C');
+floorText('SERVICE web (ClusterIP)', world, -1.5, 0.02, 2.8, 0.4, '#3B2A1C');
+
+// Mais 2 Services de exemplo, em outros namespaces e com outros tipos
+const svcDns = solid(puffCyl(1.15, 1.15, 1.0, 6), P.green, world, -3.1, 0.5, 5.1, 'svcdns');
+floorText('kube-dns', world, -3.1, 0.02, 6.55, 0.34, '#3B2A1C');
+floorText('ClusterIP · kube-system', world, -3.1, 0.02, 7.0, 0.24, '#6B543E');
+const svcExp = solid(puffCyl(1.15, 1.15, 1.0, 6), P.green, world, 0.2, 0.5, 5.1, 'svcexp');
+floorText('node-exporter', world, 0.2, 0.02, 6.55, 0.34, '#3B2A1C');
+floorText('Headless · monitoramento', world, 0.2, 0.02, 7.0, 0.24, '#6B543E');
 
 // ================= Worker Nodes =================
 const POD_X = [-1.3, 2.5, 6.3];
@@ -435,7 +453,7 @@ const slots = Array(6).fill(null);              // slot = node*3 + posição
 const SLOT_ORDER = [0, 3, 1, 4, 2, 5];          // espalha entre os 2 nodes
 const GLASS = { Running: [0xffffff, 0.2], Pending: [P.amber, 0.35], Failed: [P.red, 0.45], Terminating: [P.grey, 0.25] };
 let desired = 4, podSeq = 0;
-const stats = { ok: 0, err: 0, lat: 0, raft: 0 };
+const stats = { ok: 0, err: 0, lat: 0, raft: 0, svcdns: 0, svcexp: 0 };
 
 // Containers de cada Pod (o 1º é a aplicação, o 2º é o sidecar)
 const CSPEC = [
@@ -444,14 +462,14 @@ const CSPEC = [
   { name: 'log-agent', image: 'fluent-bit:3.1', port: '2020/TCP', role: ['Sidecar: lê os logs do nginx num volume compartilhado e envia para o storage central.', 'Sidecar: reads nginx logs from a shared volume and ships them to central storage.'],
     logs: ['[info] [input:tail] watching /var/log/nginx/*.log', '[info] [output:forward] flush 12 records'] }
 ];
-const WEB = { ns: 'producao', kind: 'Deployment web', containers: CSPEC };
+const WEB = { ns: 'prod', kind: 'Deployment web', containers: CSPEC };
 const SYS = [
   { ns: 'monitoramento', kind: 'DaemonSet node-exporter', prefix: 'node-exporter-', containers: [
     { name: 'node-exporter', image: 'prom/node-exporter:v1.8', port: '9100/TCP', role: ['Coleta métricas do node (CPU, memória, disco) para o Prometheus. Por ser DaemonSet, roda 1 pod em cada node.', 'Collects node metrics (CPU, memory, disk) for Prometheus. As a DaemonSet, it runs 1 pod on every node.'],
       logs: ['level=info msg="Listening on" address=[::]:9100', 'level=info collector=cpu msg="enabled"'] }] },
   { ns: 'kube-system', kind: 'Deployment coredns', prefix: 'coredns-5d78-', containers: [
-    { name: 'coredns', image: 'coredns/coredns:1.11', port: '53/UDP', role: ['DNS interno do cluster: traduz nomes de Services (ex.: web.producao.svc.cluster.local) em IPs.', 'Cluster internal DNS: resolves Service names (e.g. web.producao.svc.cluster.local) to IPs.'],
-      logs: ['[INFO] "A IN web.producao.svc.cluster.local." NOERROR 0.0002s', '[INFO] plugin/reload: Running configuration'] }] }
+    { name: 'coredns', image: 'coredns/coredns:1.11', port: '53/UDP', role: ['DNS interno do cluster: traduz nomes de Services (ex.: web.prod.svc.cluster.local) em IPs.', 'Cluster internal DNS: resolves Service names (e.g. web.prod.svc.cluster.local) to IPs.'],
+      logs: ['[INFO] "A IN web.prod.svc.cluster.local." NOERROR 0.0002s', '[INFO] plugin/reload: Running configuration'] }] }
 ];
 const sysPods = [];
 const allPods = () => [...slots.filter(Boolean), ...sysPods];
@@ -496,7 +514,7 @@ function buildPod(spec, ni, x, z, name, scale = 1) {
   });
   floorText(name, g, 0, 0.17, 1.15, 0.3, LABEL);
   applyMode(g);
-  const pod = { id: ++podSeq, name, spec, node: ni, g, glass, cg, containers, baseX: x, target: scale,
+  const pod = { id: ++podSeq, name, spec, node: ni, g, glass, cg, containers, baseX: x, target: scale, cids: spec.containers.map(hexId),
     state: 'Running', born: performance.now(), served: 0, flash: 0 };
   g.traverse(o => o.userData.pod = pod);
   dimPod(pod);
@@ -526,6 +544,9 @@ function removePod(pod) {
   pod.g.parent.remove(pod.g);
   pod.g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== edgeMat) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
   dropLink(pod.link);
+  pod.spec.containers.forEach((c, i) => exited.push({ id: pod.cids[i], image: c.image, name: `k8s_${c.name}_${pod.name}_${pod.spec.ns}`,
+    status: i === 0 && pod.failed ? 'Exited (137)' : 'Exited (0)' }));
+  while (exited.length > 6) exited.shift();
   if (slots[pod.slot] === pod) slots[pod.slot] = null;
   if (selected.pod === pod) select('cluster');
 }
@@ -559,7 +580,7 @@ function scalePodsTo(targetCount) {
   const split = `(Node 01: ${Math.ceil(n / 2)} | Node 02: ${Math.floor(n / 2)})`;
   if (dir) event(() => L(`${dir}: ReplicaSet ajustado para ${n} Pods ${split}.`, `${dir}: ReplicaSet set to ${n} Pods ${split}.`));
   if (dir) kubectl(() => L(`# ${dir}: o ReplicaSet passa a manter ${n} réplicas do pod web`, `# ${dir}: the ReplicaSet now keeps ${n} replicas of the web pod`),
-    `kubectl scale deployment web --replicas=${n} -n producao`, 'deployment.apps/web scaled');
+    `kubectl scale deployment web --replicas=${n} -n prod`, 'deployment.apps/web scaled');
   reconcile();
 }
 podScaleSlider.addEventListener('input', e => scalePodsTo(+e.target.value));
@@ -569,10 +590,10 @@ document.getElementById('btn-chaos').onclick = () => {
   const r = running();
   if (!r.length) return event(['Nenhum pod Running para falhar.', 'No Running pod to fail.']);
   const pod = r[Math.floor(Math.random() * r.length)];
-  setState(pod, 'Failed');
+  setState(pod, 'Failed'); pod.failed = true;
   const seen = `${alive().length}/${desired}`;
   kubectl(() => L(`# Falha: o pod é removido; o ReplicaSet vê ${seen} réplicas e cria outro (self-healing)`, `# Failure: the pod is removed; the ReplicaSet sees ${seen} replicas and creates another (self-healing)`),
-    `kubectl delete pod ${pod.name} -n producao`, `pod "${pod.name}" deleted`);
+    `kubectl delete pod ${pod.name} -n prod`, `pod "${pod.name}" deleted`);
   event(() => L(`⚠ ${pod.name} em CrashLoopBackOff — controller-manager iniciando self-healing.`, `⚠ ${pod.name} in CrashLoopBackOff — controller-manager starting self-healing.`));
   emit([{ L: lCtrl, rev: true }, { L: lKubelet[pod.node] }], P.red, null, 7);
   setTimeout(() => terminatePod(pod, ['Removendo pod falho', 'Removing failed pod']), 1500);
@@ -672,6 +693,8 @@ const INFO = {
   kubelet: ['WORKER', 'kubelet', ['Agente do node: recebe PodSpecs do API server e garante que os containers estejam rodando e saudáveis.', 'Node agent: receives PodSpecs from the API server and makes sure containers are running and healthy.']],
   proxy: [['REDE', 'NETWORK'], 'kube-proxy', ['Programa regras iptables/IPVS no node para encaminhar o tráfego do Service até os Pods.', 'Programs iptables/IPVS rules on the node to forward Service traffic to the Pods.']],
   pvc: ['STORAGE', 'PersistentVolumeClaim', ['Volume persistente montado nos Pods do node; os dados sobrevivem à recriação dos Pods.', 'Persistent volume mounted into the node Pods; data survives Pod recreation.']],
+  svcdns: [['REDE', 'NETWORK'], 'Service kube-dns (ClusterIP)', ['Service do namespace kube-system com IP fixo (10.96.0.10). Todo pod usa esse IP como DNS; o Service balanceia entre os pods coredns.', 'Service in the kube-system namespace with a fixed IP (10.96.0.10). Every pod uses this IP as its DNS; the Service load-balances across the coredns pods.']],
+  svcexp: [['REDE', 'NETWORK'], 'Service node-exporter (Headless)', ['Service headless (clusterIP: None) do namespace monitoramento: não tem IP virtual; o DNS devolve o IP de cada pod, para o Prometheus coletar métricas de cada node.', 'Headless Service (clusterIP: None) in the monitoramento namespace: no virtual IP; DNS returns each pod IP so Prometheus can scrape every node.']],
   terminal: [['DIDÁTICO', 'TEACHING'], 'Terminal kubectl', ['Cada ação no simulador (escalar, falhar pod, filtrar namespace, clicar em componentes) aparece aqui como o comando kubectl equivalente.', 'Every action in the simulator (scaling, failing a pod, filtering a namespace, clicking components) shows up here as the equivalent kubectl command.']]
 };
 let selected = 'cluster';
@@ -681,7 +704,7 @@ $('info-close').onclick = () => select('cluster');
 
 function nodeOf(key) { const m = /(\d)$/.exec(key); return m ? +m[1] : null; }
 const KEY_TYPE = { apiserver: 'control', scheduler: 'control', controller: 'control', cloudctrl: 'control', controlplane: 'control',
-  etcd: 'storage', pvc: 'storage', ingress: 'network', service: 'network', proxy: 'network', kubelet: 'agent' };
+  etcd: 'storage', pvc: 'storage', ingress: 'network', service: 'network', svcdns: 'network', svcexp: 'network', proxy: 'network', kubelet: 'agent' };
 function renderInfo() {
   let tagType = null, tag, title, desc, health = ['● Healthy', '#5E8B5E'], metrics = '';
   if (typeof selected === 'object') {
@@ -708,6 +731,8 @@ function renderInfo() {
       title += ` · ${nodes[n].name}`;
       const pods = allPods().filter(p => p.node === n);
       metrics = `${L('pods no node', 'pods on node')}: ${pods.length} · running: ${pods.filter(p => p.state === 'Running').length}`;
+    } else if (key === 'svcdns' || key === 'svcexp') {
+      metrics = `endpoints: ${svcLinks[key].length} · ${L(key === 'svcdns' ? 'consultas DNS' : 'coletas de métricas', key === 'svcdns' ? 'DNS queries' : 'metric scrapes')} ${stats[key]}`;
     } else if (key === 'service' || key === 'ingress') metrics = `endpoints: ${running().length} · ok ${stats.ok} · 5xx ${stats.err}`;
     else if (key === 'etcd') metrics = `commits Raft: ${stats.raft}`;
     else if (key === 'controller') metrics = `${L('réplicas desejadas', 'desired replicas')} ${desired} · ${L('vivas', 'alive')} ${alive().length}`;
@@ -806,9 +831,11 @@ const CMDS = {
   controller: [['# Controller-manager: roda os loops de reconciliação', '# Controller-manager: runs the reconciliation loops'], 'kubectl get pods -n kube-system -l component=kube-controller-manager', 'kube-controller-manager-cp   1/1   Running'],
   cloudctrl: [['# Integração com o provedor de nuvem', '# Cloud provider integration'], 'kubectl get pods -n kube-system -l component=cloud-controller-manager', 'cloud-controller-manager-cp   1/1   Running'],
   controlplane: [['# Componentes do control plane', '# Control plane components'], 'kubectl get componentstatuses', 'scheduler Healthy · controller-manager Healthy · etcd-0 Healthy'],
-  ingress: [['# Regras de entrada HTTP do namespace producao', '# HTTP ingress rules of the producao namespace'], 'kubectl get ingress -n producao', 'web   nginx   web.exemplo.com   80'],
-  service: [['# Endpoints = IPs dos pods saudáveis atrás do Service', '# Endpoints = IPs of the healthy pods behind the Service'], 'kubectl get endpoints web -n producao', () => `web   ${running().length} endpoints   ${running().map((p, i) => '10.244.' + (p.node + 1) + '.' + (10 + p.slot)).join(',')}`],
-  pvc: [['# Volume persistente do namespace producao', '# Persistent volume of the producao namespace'], 'kubectl get pvc -n producao', 'data-web   Bound   pv-001   5Gi   RWO'],
+  ingress: [['# Regras de entrada HTTP do namespace prod', '# HTTP ingress rules of the prod namespace'], 'kubectl get ingress -n prod', 'web   nginx   web.exemplo.com   80'],
+  service: [['# Endpoints = IPs dos pods saudáveis atrás do Service', '# Endpoints = IPs of the healthy pods behind the Service'], 'kubectl get endpoints web -n prod', () => `web   ${running().length} endpoints   ${running().map((p, i) => '10.244.' + (p.node + 1) + '.' + (10 + p.slot)).join(',')}`],
+  pvc: [['# Volume persistente do namespace prod', '# Persistent volume of the prod namespace'], 'kubectl get pvc -n prod', 'data-web   Bound   pv-001   5Gi   RWO'],
+  svcdns: [['# Service ClusterIP do DNS do cluster (namespace kube-system)', '# ClusterIP Service for cluster DNS (kube-system namespace)'], 'kubectl get svc kube-dns -n kube-system', 'kube-dns   ClusterIP   10.96.0.10   <none>   53/UDP,53/TCP'],
+  svcexp: [['# Service headless: CLUSTER-IP None → o DNS aponta direto para cada pod', '# Headless Service: CLUSTER-IP None → DNS points straight at each pod'], 'kubectl get svc node-exporter -n monitoramento', 'node-exporter   ClusterIP   None   <none>   9100/TCP'],
   terminal: [['# Este é o terminal didático do simulador', '# This is the simulator teaching terminal'], 'kubectl version --short', 'Client v1.31 · Server v1.31'],
 };
 function termFor(s) {
@@ -827,6 +854,26 @@ function termFor(s) {
   if (key === 'pvc') return kubectl(...CMDS.pvc);
   const c = CMDS[key]; if (c) kubectl(c[0], c[1], typeof c[2] === 'function' ? c[2]() : c[2]);
 }
+
+// docker ps -a: todos os containers dos nodes, inclusive os parados (Exited)
+const exited = [];
+function hexId() { return Array.from({ length: 12 }, () => '0123456789abcdef'[Math.random() * 16 | 0]).join(''); }
+const upTime = p => { const sec = (performance.now() - p.born) / 1000 | 0; return sec < 60 ? `${sec} seconds` : `${sec / 60 | 0} minutes`; };
+const dockerRow = (id, image, status, name) => `${id.padEnd(14)}${image.padEnd(26)}${status.padEnd(16)}${name}`;
+function dockerPsA() {
+  const rows = [];
+  allPods().forEach(p => p.spec.containers.forEach((c, i) => {
+    const st = p.state === 'Pending' ? 'Created'
+      : p.state === 'Terminating' ? 'Exited (0)'
+      : p.state === 'Failed' && i === 0 ? 'Exited (137)' : `Up ${upTime(p)}`;
+    rows.push(dockerRow(p.cids[i], c.image, st, `k8s_${c.name}_${p.name}_${p.spec.ns}`));
+  }));
+  exited.forEach(e => rows.push(dockerRow(e.id, e.image, e.status, e.name)));
+  kubectl(['# Todos os containers (Up e Exited) dos nodes — com containerd o equivalente é crictl ps -a',
+           '# All containers (Up and Exited) on the nodes — with containerd the equivalent is crictl ps -a'],
+    'docker ps -a', dockerRow('CONTAINER ID', 'IMAGE', 'STATUS', 'NAMES'), ...rows);
+}
+document.getElementById('btn-docker').onclick = dockerPsA;
 
 // Filtro de namespace: destaca os pods do namespace escolhido e esmaece os demais
 let nsFilter = 'all';
@@ -869,7 +916,7 @@ addEventListener('resize', () => {
 });
 
 const clock = new THREE.Clock();
-let reqAcc = 0, raftAcc = 0, apiAcc = 0, uiAcc = 0;
+let reqAcc = 0, raftAcc = 0, apiAcc = 0, uiAcc = 0, svcAcc = 0;
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
 
@@ -901,6 +948,14 @@ function frame() {
   raftAcc += dt;
   if (raftAcc > 1.1) { raftAcc = 0; emit([{ L: lEtcd }], P.blue, () => { stats.raft++; emit([{ L: lEtcd, rev: true }], P.blue, null, 6); }, 6); }
   apiAcc += dt;
+  svcAcc += dt;
+  if (svcAcc > 1.2 && svcLinks.svcdns.length) {
+    svcAcc = 0;
+    for (const key of ['svcdns', 'svcexp']) {
+      const l = svcLinks[key][Math.floor(Math.random() * svcLinks[key].length)];
+      emit([{ L: l.L }], P.green, () => { stats[key]++; l.pod.flash = 1; }, 8);
+    }
+  }
   if (apiAcc > 1.8) { apiAcc = 0; emit([{ L: lKubelet[Math.random() < 0.5 ? 0 : 1] }], P.dark, null, 7); emit([{ L: lApiIng }], P.dark, null, 7); }
   stepParts(dt);
 
@@ -938,8 +993,29 @@ function frame() {
 nodes.forEach((n, ni) => SYS.forEach((spec, k) =>
   sysPods.push(buildPod(spec, ni, 0.6 + k * 2.9, -2.85, spec.prefix + Math.random().toString(36).slice(2, 7), 0.6))));
 
-kubectl(['# 3 namespaces: producao (app), monitoramento e kube-system. Deploy da aplicação:', '# 3 namespaces: producao (app), monitoramento and kube-system. Deploying the app:'], 'kubectl apply -f web-deployment.yaml -n producao', 'deployment.apps/web created');
+// Endpoints dos Services novos: kube-dns → pods coredns; node-exporter → pods node-exporter
+const svcLinks = { svcdns: [], svcexp: [] };
+sysPods.forEach(pod => {
+  const key = pod.spec.ns === 'kube-system' ? 'svcdns' : 'svcexp';
+  svcLinks[key].push({ pod, L: makeLink(anchor(key === 'svcdns' ? svcDns : svcExp, 0, 0.5, 0), anchor(pod.g, 0, 2.4, 0), 1.8) });
+});
+
+kubectl(['# 3 namespaces: prod (app), monitoramento e kube-system. Deploy da aplicação:', '# 3 namespaces: prod (app), monitoramento and kube-system. Deploying the app:'], 'kubectl apply -f web-deployment.yaml -n prod', 'deployment.apps/web created');
 scalePodsTo(4);
+
+// ================= Mostrar/esconder painéis da esquerda =================
+// "Título" = cartão do título + legenda; "Dados" = cartão de inspeção (embaixo à esquerda).
+function bindPanelSwitch(btnId, panelId) {
+  const b = $(btnId);
+  b.onclick = () => {
+    const on = b.getAttribute('aria-checked') !== 'true';
+    b.setAttribute('aria-checked', String(on));
+    b.querySelector('.sw-state').textContent = on ? 'ON' : 'OFF';
+    $(panelId).classList.toggle('hide-left', !on);
+  };
+}
+bindPanelSwitch('title-toggle', 'left-top');
+bindPanelSwitch('data-toggle', 'info-card');
 
 // ================= Troca de idioma =================
 const langBtn = $('lang-toggle');

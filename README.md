@@ -10,7 +10,9 @@ Abra `cluster_kubernetes_3d_simulador.html` no navegador (precisa de internet pa
 - **Réplicas (1 a 6)** do Deployment `web`, com reconciliação do ReplicaSet.
 - **Simular Falha Pod**: o pod cai e o controller-manager recria (self-healing).
 - **Terminal kubectl** no chão do cluster: cada ação mostra o comando equivalente (`kubectl scale`, `kubectl delete pod`, `kubectl logs`, `kubectl get pods -n ...`).
-- **Namespaces** de exemplo: `producao`, `monitoramento` e `kube-system`.
+- **Namespaces** de exemplo: `prod`, `monitoramento` e `kube-system`.
+- **3 Services**: `web` (ClusterIP), `kube-dns` (ClusterIP, kube-system) e `node-exporter` (Headless, monitoramento).
+- Botão **`docker ps -a`**: lista todos os containers dos nodes, inclusive os parados (Exited).
 - Interface em **Português / English** (chave PT/EN no canto superior direito).
 - Explodir camadas 3D (nodes → pods → containers), modos de visualização, câmeras rápidas e menu ON/OFF (tecla `M`).
 
