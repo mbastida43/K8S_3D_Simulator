@@ -6,7 +6,7 @@
 
 **Conceitos do Kubernetes (PT):** https://mbastida43.github.io/K8S_3D_Simulator/conceitos.html
 
-![K8S 3D Simulator](k8s.png)
+![K8S 3D Simulator](screenshot.png)
 
 [English](#english) · [Português](#português)
 
