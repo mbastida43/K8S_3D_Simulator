@@ -2,7 +2,9 @@
 
 **Live demo / Demo online:** https://mbastida43.github.io/K8S_3D_Simulator/
 
-**Kubernetes concepts:** https://mbastida43.github.io/K8S_3D_Simulator/concepts.html · **Conceitos do Kubernetes (PT):** https://mbastida43.github.io/K8S_3D_Simulator/conceitos.html
+**Kubernetes concepts:** https://mbastida43.github.io/K8S_3D_Simulator/concepts.html · 
+
+**Conceitos do Kubernetes (PT):** https://mbastida43.github.io/K8S_3D_Simulator/conceitos.html
 
 ![K8S 3D Simulator](k8s.png)
 
