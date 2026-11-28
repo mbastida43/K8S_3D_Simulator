@@ -89,6 +89,8 @@ section { padding-block: clamp(64px, 9vw, 120px); }
 .hero-grid { display: grid; gap: 40px; }
 .brandline { display: flex; align-items: center; gap: 12px; font: 600 0.95rem var(--display); }
 .brandline .dots { display: flex; gap: 5px; }
+.brandline .lang { margin-left: auto; font: 600 0.8rem var(--mono); padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); text-decoration: none; color: var(--muted); }
+.brandline .lang:hover { color: var(--fg); border-color: var(--fg); }
 .hero h1 {
   font-size: clamp(2.8rem, 8.4vw, 6.4rem); font-weight: 800; letter-spacing: -0.035em; margin-top: 28px; max-width: 13ch;
 }
@@ -258,6 +260,7 @@ footer { padding-block: 40px 56px; color: var(--muted); font-size: 0.9rem; displ
       <div class="brandline">
         <span class="dots"><i class="dot" style="background:var(--cp)"></i><i class="dot" style="background:var(--kubelet)"></i><i class="dot" style="background:var(--net)"></i><i class="dot" style="background:var(--store)"></i></span>
         K8S 3D Simulator
+        <a class="lang" href="concepts.html" lang="en">English</a>
       </div>
       <h1>Kubernetes deixa de ser <span class="glass">invisível.</span></h1>
       <p class="lead">Controllers rodando em loop, o scheduler escolhendo nodes, Services seguindo Pods que nascem e morrem. Quase nada disso aparece num terminal. Construí um simulador 3D open source que transforma a arquitetura de um cluster em algo que você gira, clica e quebra, e cada ação mostra o comando <code>kubectl</code> equivalente. Esta página explica cada conceito que aparece nele.</p>

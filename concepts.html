@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kubernetes Made Visible</title>
+<meta name="description" content="Kubernetes concepts explained with the K8S 3D Simulator: control plane, worker nodes, Pods, desired state, self-healing, Services and namespaces.">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Kubernetes Made Visible: the cluster you can rotate, click and break">
+<meta property="og:description" content="Control plane, worker nodes, Pods, self-healing, Services and namespaces explained with an open source 3D simulator that runs in the browser.">
+<meta property="og:image" content="https://mbastida43.github.io/K8S_3D_Simulator/k8s.png">
+<meta property="og:url" content="https://mbastida43.github.io/K8S_3D_Simulator/concepts.html">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a wooden "cluster board" — each section is a slab, components carry the simulator's object-type colors */
+:root {
+  --bg: #fbf8f4;
+  --surface: #ffffff;
+  --slab: #f1e6d8;
+  --fg: #2b2018;
+  --muted: #6e5f52;
+  --line: #e4d7c7;
+  --cp: #4f3a26;        /* control plane */
+  --wood: #d9a874;      /* worker node */
+  --net: #5e8b5e;       /* network */
+  --store: #4a86b8;     /* storage */
+  --kubelet: #b68b62;
+  --app: #e0963a;       /* nginx */
+  --side: #9087c4;      /* sidecar */
+  --alert: #b5473b;
+  --prod: #22a594;
+  --mon: #cc5f93;
+  --sys: #6b7280;
+  --term-bg: #1e1712;
+  --term-fg: #efe6da;
+  --on-dark: #fff8ef;
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #17120e; --surface: #221a14; --slab: #2b2119; --fg: #f3e9dd; --muted: #b6a593; --line: #3d3026;
+    --cp: #c79d72; --wood: #e0b385; --net: #84b884; --store: #6fa8d8; --kubelet: #cfa57c;
+    --app: #f0ab55; --side: #ada5e0; --alert: #e0705f; --prod: #3cc4b2; --mon: #e283b0; --sys: #9aa3b2;
+    --term-bg: #0e0a07; --on-dark: #1b140f; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #17120e; --surface: #221a14; --slab: #2b2119; --fg: #f3e9dd; --muted: #b6a593; --line: #3d3026;
+  --cp: #c79d72; --wood: #e0b385; --net: #84b884; --store: #6fa8d8; --kubelet: #cfa57c;
+  --app: #f0ab55; --side: #ada5e0; --alert: #e0705f; --prod: #3cc4b2; --mon: #e283b0; --sys: #9aa3b2;
+  --term-bg: #0e0a07; --on-dark: #1b140f; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 400 1.0625rem/1.65 var(--body);
+  -webkit-font-smoothing: antialiased;
+}
+img { max-width: 100%; display: block; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--prod); outline-offset: 3px; border-radius: 6px; }
+.wrap {
+  max-width: 1160px; margin: 0 auto;
+  padding-left: max(20px, env(safe-area-inset-left, 0px));
+  padding-right: max(20px, env(safe-area-inset-right, 0px));
+}
+h1, h2, h3 { font-family: var(--display); line-height: 1.08; text-wrap: balance; margin: 0; }
+h2 { font-size: clamp(2rem, 4.2vw, 3.1rem); font-weight: 800; letter-spacing: -0.02em; }
+h3 { font-size: 1.25rem; font-weight: 700; }
+p { margin: 0; }
+code, .mono { font-family: var(--mono); font-size: 0.88em; }
+.eyebrow {
+  font: 600 0.78rem/1 var(--mono); text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted);
+  display: inline-flex; align-items: center; gap: 10px;
+}
+.dot { width: 11px; height: 11px; border-radius: 3px; display: inline-block; flex: none; }
+.lead { font-size: 1.15rem; color: var(--muted); max-width: 62ch; }
+section { padding-block: clamp(64px, 9vw, 120px); }
+.sec-head { display: grid; gap: 16px; margin-bottom: 44px; max-width: 760px; }
+
+/* ---------- HERO ---------- */
+.hero { padding-block: 56px 40px; overflow: hidden; }
+.hero-grid { display: grid; gap: 40px; }
+.brandline { display: flex; align-items: center; gap: 12px; font: 600 0.95rem var(--display); }
+.brandline .dots { display: flex; gap: 5px; }
+.brandline .lang { margin-left: auto; font: 600 0.8rem var(--mono); padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); text-decoration: none; color: var(--muted); }
+.brandline .lang:hover { color: var(--fg); border-color: var(--fg); }
+.hero h1 {
+  font-size: clamp(2.8rem, 8.4vw, 6.4rem); font-weight: 800; letter-spacing: -0.035em; margin-top: 28px; max-width: 13ch;
+}
+.hero h1 .glass {
+  background: linear-gradient(100deg, var(--prod), var(--net) 55%, var(--app));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.hero .lead { margin-top: 24px; }
+.cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 10px; padding: 14px 22px; border-radius: 12px;
+  font: 600 1rem var(--body); text-decoration: none; border: 2px solid var(--cp); cursor: pointer;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.btn.primary { background: var(--cp); color: var(--on-dark); box-shadow: 0 5px 0 color-mix(in srgb, var(--cp) 55%, #000); }
+.btn.ghost { background: transparent; color: var(--fg); }
+.btn:hover { transform: translateY(-2px); }
+.btn.primary:hover { box-shadow: 0 7px 0 color-mix(in srgb, var(--cp) 55%, #000); }
+.facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-top: 40px; font: 500 0.95rem var(--body); color: var(--muted); }
+.facts b { font: 800 1.6rem var(--display); color: var(--fg); display: block; line-height: 1.1; }
+.shot {
+  position: relative; border-radius: 18px; overflow: hidden; background: var(--slab);
+  border: 1px solid var(--line);
+  box-shadow: 0 30px 60px -30px rgba(60, 40, 20, .45), 0 0 0 10px var(--slab);
+  transform: perspective(1600px) rotateX(4deg);
+  transition: transform .6s ease;
+}
+.shot:hover { transform: perspective(1600px) rotateX(0deg); }
+.shot figcaption {
+  position: absolute; left: 14px; bottom: 14px; background: var(--term-bg); color: var(--term-fg);
+  font: 400 0.8rem var(--mono); padding: 8px 12px; border-radius: 8px;
+}
+.shot figcaption span { color: var(--prod); }
+
+/* ---------- BOARD / ARCHITECTURE ---------- */
+.board { display: grid; gap: 22px; grid-template-columns: 1fr; }
+.slab { border-radius: 22px; padding: 26px; display: grid; gap: 18px; align-content: start; min-width: 0; }
+.slab.cp { background: var(--cp); color: var(--on-dark); }
+.slab.wk { background: color-mix(in srgb, var(--wood) 30%, var(--bg)); border: 2px solid color-mix(in srgb, var(--wood) 70%, transparent); }
+.slab-title { font: 800 1.35rem var(--display); letter-spacing: .08em; text-transform: uppercase; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.slab-title small { font: 500 0.82rem var(--body); letter-spacing: 0; text-transform: none; opacity: .8; }
+.comp-list { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.comp {
+  background: var(--surface); color: var(--fg); border-radius: 14px; padding: 18px; display: grid; gap: 10px;
+  border-top: 5px solid var(--c, var(--cp)); align-content: start; min-width: 0;
+}
+.comp h3 { font-size: 1.1rem; display: flex; align-items: center; gap: 8px; }
+.comp p { color: var(--muted); font-size: 0.95rem; line-height: 1.55; }
+.cmd {
+  display: flex; align-items: center; gap: 8px; background: var(--term-bg); color: var(--term-fg);
+  border-radius: 8px; padding: 8px 10px; font: 400 0.78rem/1.4 var(--mono); min-width: 0; margin-top: auto;
+}
+.cmd span { overflow-x: auto; white-space: nowrap; flex: 1; min-width: 0; scrollbar-width: none; }
+.cmd span::before { content: "$ "; color: var(--prod); }
+.copy {
+  flex: none; border: 1px solid rgba(255,255,255,.18); background: transparent; color: inherit; border-radius: 6px;
+  font: 600 0.7rem var(--body); padding: 4px 8px; cursor: pointer;
+}
+.copy:hover { background: rgba(255,255,255,.1); }
+.analogy { font-size: 0.88rem; color: var(--fg); border-left: 3px solid var(--c, var(--cp)); padding-left: 10px; }
+
+/* ---------- DESIRED STATE LAB ---------- */
+.lab { display: grid; gap: 28px; }
+.loop-wrap { display: grid; gap: 28px; align-items: center; }
+.loop { width: 100%; max-width: 360px; justify-self: center; }
+.loop text { fill: var(--fg); font-family: var(--display); }
+.steps { display: grid; gap: 14px; counter-reset: s; }
+.steps li { list-style: none; display: grid; grid-template-columns: 40px 1fr; gap: 14px; align-items: start; }
+.steps li::before {
+  counter-increment: s; content: counter(s); width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+  background: var(--cp); color: var(--on-dark); font: 800 1.1rem var(--display);
+}
+.steps { padding: 0; margin: 0; }
+.hier { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font: 600 0.9rem var(--mono); }
+.hier span { padding: 6px 12px; border-radius: 999px; background: var(--slab); border: 1px solid var(--line); }
+.hier i { font-style: normal; color: var(--muted); }
+
+.sim {
+  background: var(--slab); border-radius: 22px; padding: 22px; display: grid; gap: 18px; border: 1px solid var(--line);
+}
+.sim-controls { display: flex; flex-wrap: wrap; gap: 16px 22px; align-items: center; }
+.sim-controls label { font: 600 0.95rem var(--body); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.sim-controls input[type=range] { width: min(220px, 60vw); accent-color: var(--cp); }
+.badge { background: var(--cp); color: var(--on-dark); font: 700 0.85rem var(--mono); padding: 4px 10px; border-radius: 8px; }
+.btn.fail { background: var(--alert); border-color: var(--alert); color: #fff; padding: 10px 18px; box-shadow: 0 4px 0 color-mix(in srgb, var(--alert) 55%, #000); }
+.status { font: 500 0.85rem var(--mono); color: var(--muted); }
+.status b { color: var(--net); }
+.nodes { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.node {
+  background: color-mix(in srgb, var(--wood) 45%, var(--bg)); border-radius: 16px; padding: 14px; min-height: 190px;
+  display: grid; grid-template-rows: auto 1fr; gap: 12px;
+}
+.node-h { display: flex; justify-content: space-between; font: 800 0.85rem var(--display); letter-spacing: .1em; text-transform: uppercase; }
+.node-h small { font: 500 0.75rem var(--mono); letter-spacing: 0; text-transform: none; color: var(--muted); }
+.pods { display: flex; flex-wrap: wrap; gap: 10px; align-content: start; }
+.pod {
+  width: 112px; border-radius: 12px; padding: 8px; display: grid; gap: 5px;
+  background: color-mix(in srgb, var(--prod) 22%, transparent); border: 2px solid var(--prod);
+  animation: podIn .5s cubic-bezier(.3,1.5,.5,1);
+}
+.pod .ct { font: 600 0.68rem var(--mono); padding: 4px 6px; border-radius: 6px; color: #fff; }
+.pod .ct.app { background: var(--app); color: #2b1a08; }
+.pod .ct.side { background: var(--side); color: #1d1838; }
+.pod .nm { font: 400 0.62rem var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pod.dying { border-color: var(--alert); background: color-mix(in srgb, var(--alert) 25%, transparent); animation: podOut 1.1s ease forwards; }
+.pod.pending { border-style: dashed; opacity: .75; }
+@keyframes podIn { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes podOut { 0%,60% { transform: scale(1); } 100% { transform: scale(.3); opacity: 0; } }
+.term {
+  background: var(--term-bg); color: var(--term-fg); border-radius: 14px; padding: 14px 16px;
+  font: 400 0.8rem/1.6 var(--mono); min-height: 170px; overflow-x: auto;
+}
+.term .bar { display: flex; gap: 6px; margin-bottom: 8px; }
+.term .bar i { width: 10px; height: 10px; border-radius: 50%; background: #e0705f; }
+.term .bar i:nth-child(2) { background: #f0ab55; } .term .bar i:nth-child(3) { background: #84b884; }
+.term div { white-space: pre; }
+.term .c { color: #3cc4b2; } .term .w { color: #f0ab55; } .term .e { color: #e0705f; } .term .g { color: #9a8f84; }
+
+/* ---------- NETWORK ---------- */
+.flow-box { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 18px; overflow-x: auto; }
+.flow { min-width: 720px; width: 100%; display: block; }
+.flow text { font-family: var(--display); font-weight: 700; fill: var(--fg); }
+.flow .sub { font-family: var(--mono); font-weight: 400; fill: var(--muted); }
+.svc-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); margin-top: 22px; }
+.svc { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 20px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.svc .tag { font: 600 0.72rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--net); }
+.svc p { color: var(--muted); font-size: 0.95rem; }
+
+/* ---------- NAMESPACES ---------- */
+.ns-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.ns { border-radius: 18px; padding: 22px; display: grid; gap: 12px; align-content: start; background: color-mix(in srgb, var(--k) 13%, var(--bg)); border: 2px solid var(--k); min-width: 0; }
+.ns h3 { font-family: var(--mono); font-size: 1.15rem; color: var(--fg); }
+.ns p { color: var(--muted); font-size: 0.95rem; }
+.ns ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.ns li { font: 500 0.75rem var(--mono); padding: 4px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); }
+
+/* ---------- CHEAT SHEET ---------- */
+.cheat { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.cheat .row { display: grid; gap: 6px; padding: 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); min-width: 0; }
+.cheat .row p { color: var(--muted); font-size: 0.9rem; }
+
+/* ---------- CLOSING ---------- */
+.closing { background: var(--cp); color: var(--on-dark); border-radius: 28px; padding: clamp(32px, 6vw, 64px); display: grid; gap: 20px; }
+.closing h2 { max-width: 18ch; }
+.closing p { opacity: .85; max-width: 60ch; }
+.closing .btn.primary { background: var(--on-dark); color: var(--cp); border-color: var(--on-dark); box-shadow: none; }
+.closing .btn.ghost { color: var(--on-dark); border-color: color-mix(in srgb, var(--on-dark) 50%, transparent); }
+footer { padding-block: 40px 56px; color: var(--muted); font-size: 0.9rem; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+.divider { height: 1px; background: var(--line); }
+
+@media (min-width: 900px) {
+  .hero-grid { grid-template-columns: 1fr; }
+  .board { grid-template-columns: 1.05fr 1fr; }
+  .loop-wrap { grid-template-columns: 360px 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .shot { transform: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <div class="brandline">
+        <span class="dots"><i class="dot" style="background:var(--cp)"></i><i class="dot" style="background:var(--kubelet)"></i><i class="dot" style="background:var(--net)"></i><i class="dot" style="background:var(--store)"></i></span>
+        K8S 3D Simulator
+        <a class="lang" href="conceitos.html" lang="pt-BR">Português</a>
+      </div>
+      <h1>Kubernetes, made <span class="glass">visible.</span></h1>
+      <p class="lead">Controllers running in loops, the scheduler picking nodes, Services following Pods that come and go. Almost none of it shows up in a terminal. I built an open source 3D simulator that turns a cluster's architecture into something you can rotate, click and break, and every action shows the matching <code>kubectl</code> command. This page explains every concept you meet in it.</p>
+      <div class="cta-row">
+        <a class="btn primary" href="cluster_kubernetes_3d_simulador.html">Open the 3D simulator →</a>
+        <a class="btn ghost" href="https://github.com/mbastida43/K8S_3D_Simulator">Code on GitHub</a>
+      </div>
+      <div class="facts">
+        <div><b>5</b>control plane components</div>
+        <div><b>2</b>worker nodes</div>
+        <div><b>1–6</b>live replicas</div>
+        <div><b>3</b>namespaces</div>
+        <div><b>0</b>installs, runs in the browser</div>
+      </div>
+    </div>
+    <figure class="shot" style="margin:0">
+      <img src="k8s.png" alt="K8S 3D Simulator screenshot: brown control plane on the left, green Services in the middle, two worker nodes with nginx and log-agent Pods on the right and a kubectl terminal on the cluster floor." width="1920" height="923">
+      <figcaption><span>$</span> kubectl get pods -n prod → 4/4 Running</figcaption>
+    </figure>
+  </div>
+</header>
+
+<div class="wrap divider"></div>
+
+<!-- ARCHITECTURE -->
+<section id="arquitetura">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow"><i class="dot" style="background:var(--cp)"></i>The architecture</span>
+      <h2>One brain, many hands.</h2>
+      <p class="lead">Every cluster has two parts. The <strong>control plane</strong> decides what should happen. The <strong>worker nodes</strong> do the work. The colors below match the simulator's legend.</p>
+    </div>
+
+    <div class="board">
+      <div class="slab cp">
+        <div class="slab-title">Control Plane <small>decides and stores state</small></div>
+        <div class="comp-list">
+          <article class="comp" style="--c:var(--cp)">
+            <h3>kube-apiserver</h3>
+            <p>The front door. Your <code>kubectl</code>, the kubelet and the controllers only talk to it. It authenticates, validates and writes every request to etcd.</p>
+            <p class="analogy">The building's reception desk: nobody gets in without going through it.</p>
+            <div class="cmd"><span>kubectl cluster-info</span><button class="copy" type="button">copy</button></div>
+          </article>
+          <article class="comp" style="--c:var(--store)">
+            <h3>etcd</h3>
+            <p>The key-value store that holds cluster state: everything that exists and everything you asked for. Lose etcd and the cluster forgets who it is.</p>
+            <p class="analogy">The ledger. Back it up.</p>
+            <div class="cmd"><span>etcdctl get /registry/pods --prefix --keys-only</span><button class="copy" type="button">copy</button></div>
+          </article>
+          <article class="comp" style="--c:var(--cp)">
+            <h3>kube-scheduler</h3>
+            <p>Finds Pods with no node yet and picks where each one runs, weighing CPU, memory, affinities and taints.</p>
+            <div class="cmd"><span>kubectl get pods -o wide</span><button class="copy" type="button">copy</button></div>
+          </article>
+          <article class="comp" style="--c:var(--cp)">
+            <h3>kube-controller-manager</h3>
+            <p>Runs the control loops (ReplicaSet, Deployment, Node, Job). Each one compares desired state with actual state and fixes the gap.</p>
+            <div class="cmd"><span>kubectl get rs -n prod</span><button class="copy" type="button">copy</button></div>
+          </article>
+          <article class="comp" style="--c:var(--cp)">
+            <h3>cloud-controller-manager</h3>
+            <p>Talks to the cloud provider: creates load balancers, routes and disks, and notices when a VM is gone.</p>
+            <div class="cmd"><span>kubectl get svc -o wide</span><button class="copy" type="button">copy</button></div>
+          </article>
+        </div>
+      </div>
+
+      <div class="slab wk">
+        <div class="slab-title">Worker Node <small>runs the workloads</small></div>
+        <div class="comp-list">
+          <article class="comp" style="--c:var(--kubelet)">
+            <h3>kubelet</h3>
+            <p>The agent on every node. It gets that node's Pod list from the apiserver, asks the runtime to start the containers and reports health back.</p>
+            <div class="cmd"><span>kubectl describe node worker-1</span><button class="copy" type="button">copy</button></div>
+          </article>
+          <article class="comp" style="--c:var(--net)">
+            <h3>kube-proxy</h3>
+            <p>Programs the network rules (iptables or IPVS) so a Service IP reaches a healthy Pod on any node.</p>
+            <div class="cmd"><span>kubectl get endpoints web -n prod</span><button class="copy" type="button">copy</button></div>
+          </article>
+          <article class="comp" style="--c:var(--prod)">
+            <h3>Pod</h3>
+            <p>The smallest unit in Kubernetes: one or more containers sharing an IP and volumes. In the simulator, each Pod is a glass box holding <code>nginx</code> (app) and <code>log-agent</code> (sidecar).</p>
+            <p class="analogy" style="--c:var(--side)">A sidecar is a helper container in the same Pod: it ships logs, proxies traffic or renews certificates.</p>
+            <div class="cmd"><span>kubectl logs web-7d9f-8ks7u -c log-agent -n prod</span><button class="copy" type="button">copy</button></div>
+          </article>
+          <article class="comp" style="--c:var(--app)">
+            <h3>Container runtime</h3>
+            <p>containerd or CRI-O actually runs the containers. Listing all of them, stopped ones (<code>Exited</code>) included, shows the restart history.</p>
+            <div class="cmd"><span>docker ps -a</span><button class="copy" type="button">copy</button></div>
+          </article>
+          <article class="comp" style="--c:var(--store)">
+            <h3>Volumes and PVCs</h3>
+            <p>Storage that outlives the container. The Pod asks for a PersistentVolumeClaim and the cluster binds a PersistentVolume.</p>
+            <div class="cmd"><span>kubectl get pvc -n prod</span><button class="copy" type="button">copy</button></div>
+          </article>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- DESIRED STATE -->
+<section id="estado-desejado" style="background:var(--surface)">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow"><i class="dot" style="background:var(--prod)"></i>Desired state and self-healing</span>
+      <h2>You declare what. The cluster works out how.</h2>
+      <p class="lead">You don't tell Kubernetes "start one more Pod". You say "I want 4 replicas" and the controllers keep working until reality matches. That is why a crashed Pod comes back on its own.</p>
+    </div>
+
+    <div class="lab">
+      <div class="loop-wrap">
+        <svg class="loop" viewBox="0 0 360 360" role="img" aria-label="Reconciliation loop: observe, compare, act">
+          <defs>
+            <marker id="ah" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--prod)"/></marker>
+          </defs>
+          <circle cx="180" cy="180" r="128" fill="none" stroke="var(--line)" stroke-width="22"/>
+          <path d="M180 52 A128 128 0 0 1 290.9 244" fill="none" stroke="var(--prod)" stroke-width="5" marker-end="url(#ah)"/>
+          <path d="M290.9 244 A128 128 0 0 1 69.1 244" fill="none" stroke="var(--prod)" stroke-width="5" marker-end="url(#ah)"/>
+          <path d="M69.1 244 A128 128 0 0 1 180 52" fill="none" stroke="var(--prod)" stroke-width="5" marker-end="url(#ah)"/>
+          <circle r="9" fill="var(--app)"><animateMotion dur="5s" repeatCount="indefinite" path="M180 52 A128 128 0 1 1 179.9 52"/></circle>
+          <g font-size="17" font-weight="700" text-anchor="middle">
+            <rect x="122" y="30" width="116" height="40" rx="12" fill="var(--cp)"/><text x="180" y="56" fill="var(--on-dark)" style="fill:var(--on-dark)">Observe</text>
+            <rect x="248" y="234" width="104" height="40" rx="12" fill="var(--cp)"/><text x="300" y="260" style="fill:var(--on-dark)">Compare</text>
+            <rect x="12" y="234" width="104" height="40" rx="12" fill="var(--cp)"/><text x="64" y="260" style="fill:var(--on-dark)">Act</text>
+          </g>
+          <text x="180" y="172" text-anchor="middle" font-size="15" style="fill:var(--muted)">desired: 4</text>
+          <text x="180" y="196" text-anchor="middle" font-size="15" style="fill:var(--muted)">actual: 3 → create 1</text>
+        </svg>
+        <div style="display:grid;gap:22px;min-width:0">
+          <ol class="steps">
+            <li><div><h3>Observe</h3><p style="color:var(--muted)">The controller watches the apiserver and counts how many Pods with the label <code>app=web</code> exist right now.</p></div></li>
+            <li><div><h3>Compare</h3><p style="color:var(--muted)">It checks that number against the <code>replicas</code> declared in the ReplicaSet.</p></div></li>
+            <li><div><h3>Act</h3><p style="color:var(--muted)">It creates or deletes Pods to close the gap. The scheduler picks a node, the kubelet starts the containers, and the loop starts again.</p></div></li>
+          </ol>
+          <div class="hier"><span>Deployment</span><i>manages →</i><span>ReplicaSet</span><i>keeps N →</i><span>Pods</span></div>
+        </div>
+      </div>
+
+      <div class="sim" id="sim">
+        <div class="sim-controls">
+          <label for="rep">Deployment replicas <input id="rep" type="range" min="1" max="6" value="4"> <span class="badge" id="repv">4 Pods</span></label>
+          <button class="btn fail" id="kill" type="button">Simulate Pod failure</button>
+          <span class="status" id="status"></span>
+        </div>
+        <div class="nodes">
+          <div class="node"><div class="node-h">Worker Node 01 <small id="n0c"></small></div><div class="pods" id="n0"></div></div>
+          <div class="node"><div class="node-h">Worker Node 02 <small id="n1c"></small></div><div class="pods" id="n1"></div></div>
+        </div>
+        <div class="term" id="term" aria-live="polite"><div class="bar"><i></i><i></i><i></i></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- NETWORK -->
+<section id="rede">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow"><i class="dot" style="background:var(--net)"></i>Networking</span>
+      <h2>Pods die. The Service address doesn't.</h2>
+      <p class="lead">Every recreated Pod gets a new IP, so nothing should talk to a Pod directly. A <strong>Service</strong> provides a stable name and IP, and kube-proxy hands the traffic to a healthy Pod. In the simulator, the <em>Live Traffic</em> button animates exactly this path.</p>
+    </div>
+
+    <div class="flow-box">
+      <svg class="flow" viewBox="0 0 960 230" role="img" aria-label="Request path: user, Ingress, Service, kube-proxy and Pods">
+        <g stroke="var(--net)" stroke-width="3" fill="none" stroke-dasharray="6 7">
+          <path id="p1" d="M110 115 H250"/><path d="M370 115 H470"/><path d="M590 115 H680"/>
+          <path d="M800 115 C830 115 830 50 860 50"/><path d="M800 115 H860"/><path d="M800 115 C830 115 830 180 860 180"/>
+        </g>
+        <g>
+          <rect x="10" y="80" width="100" height="70" rx="14" fill="var(--slab)" stroke="var(--line)"/>
+          <text x="60" y="113" text-anchor="middle" font-size="16">User</text><text class="sub" x="60" y="134" text-anchor="middle" font-size="11">HTTPS</text>
+          <rect x="250" y="75" width="120" height="80" rx="16" fill="var(--net)"/>
+          <text x="310" y="112" text-anchor="middle" font-size="17" style="fill:#fff">Ingress</text><text x="310" y="134" text-anchor="middle" font-size="11" style="fill:#eaf5ea;font-family:var(--mono);font-weight:400">/ → web:80</text>
+          <polygon points="530,62 582,90 582,140 530,168 478,140 478,90" fill="var(--net)"/>
+          <text x="530" y="112" text-anchor="middle" font-size="16" style="fill:#fff">Service</text><text x="530" y="132" text-anchor="middle" font-size="11" style="fill:#eaf5ea;font-family:var(--mono);font-weight:400">web · ClusterIP</text>
+          <rect x="680" y="80" width="120" height="70" rx="14" fill="var(--surface)" stroke="var(--net)" stroke-width="2"/>
+          <text x="740" y="113" text-anchor="middle" font-size="16">kube-proxy</text><text class="sub" x="740" y="134" text-anchor="middle" font-size="11">iptables / IPVS</text>
+          <g font-size="12">
+            <rect x="860" y="30" width="90" height="40" rx="10" fill="var(--prod)" fill-opacity=".2" stroke="var(--prod)" stroke-width="2"/><text x="905" y="55" text-anchor="middle">Pod 1</text>
+            <rect x="860" y="95" width="90" height="40" rx="10" fill="var(--prod)" fill-opacity=".2" stroke="var(--prod)" stroke-width="2"/><text x="905" y="120" text-anchor="middle">Pod 2</text>
+            <rect x="860" y="160" width="90" height="40" rx="10" fill="var(--prod)" fill-opacity=".2" stroke="var(--prod)" stroke-width="2"/><text x="905" y="185" text-anchor="middle">Pod 3</text>
+          </g>
+        </g>
+        <g fill="var(--app)">
+          <circle r="7"><animateMotion dur="3.2s" repeatCount="indefinite" path="M110 115 H860 C890 115 890 50 905 50"/></circle>
+          <circle r="7"><animateMotion dur="3.2s" begin="1.1s" repeatCount="indefinite" path="M110 115 H905"/></circle>
+          <circle r="7"><animateMotion dur="3.2s" begin="2.2s" repeatCount="indefinite" path="M110 115 H860 C890 115 890 180 905 180"/></circle>
+        </g>
+      </svg>
+    </div>
+
+    <div class="svc-grid">
+      <article class="svc">
+        <span class="tag">ClusterIP · prod</span>
+        <h3><code>web</code></h3>
+        <p>The default. An internal virtual IP that load-balances across the app's Pods. It is reachable only inside the cluster; the Ingress exposes it to the outside.</p>
+        <div class="cmd"><span>kubectl get svc web -n prod</span><button class="copy" type="button">copy</button></div>
+      </article>
+      <article class="svc">
+        <span class="tag">ClusterIP · kube-system</span>
+        <h3><code>kube-dns</code></h3>
+        <p>The cluster DNS (CoreDNS). It turns <code>web.prod.svc.cluster.local</code> into the Service IP.</p>
+        <div class="cmd"><span>kubectl get svc kube-dns -n kube-system</span><button class="copy" type="button">copy</button></div>
+      </article>
+      <article class="svc">
+        <span class="tag">Headless · monitoring</span>
+        <h3><code>node-exporter</code></h3>
+        <p>With <code>clusterIP: None</code> there is no virtual IP: DNS returns each Pod's IP. Ideal when Prometheus has to scrape every instance.</p>
+        <div class="cmd"><span>kubectl get endpoints node-exporter -n monitoring</span><button class="copy" type="button">copy</button></div>
+      </article>
+    </div>
+    <p class="lead" style="margin-top:22px;font-size:1rem">There are also <strong>NodePort</strong> (opens a port on every node) and <strong>LoadBalancer</strong> (the cloud-controller-manager provisions a load balancer at the provider).</p>
+  </div>
+</section>
+
+<!-- NAMESPACES -->
+<section id="namespaces" style="background:var(--surface)">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow"><i class="dot" style="background:var(--mon)"></i>Namespaces</span>
+      <h2>One cluster, many neighborhoods.</h2>
+      <p class="lead">Namespaces split a cluster into separate spaces for names, permissions (RBAC) and resource quotas. Two teams can each have a Service called <code>web</code> without a clash. In the simulator, each Pod's base shows its namespace color.</p>
+    </div>
+    <div class="ns-grid">
+      <article class="ns" style="--k:var(--prod)">
+        <span class="eyebrow"><i class="dot" style="background:var(--prod)"></i>application</span>
+        <h3>prod</h3>
+        <p>Where the app runs. Usually with a ResourceQuota and access limited to the owning team.</p>
+        <ul><li>deploy/web</li><li>svc/web</li><li>ingress</li></ul>
+        <div class="cmd"><span>kubectl get pods -n prod</span><button class="copy" type="button">copy</button></div>
+      </article>
+      <article class="ns" style="--k:var(--mon)">
+        <span class="eyebrow"><i class="dot" style="background:var(--mon)"></i>observability</span>
+        <h3>monitoring</h3>
+        <p>Tools that watch the cluster without mixing with the app: exporters, Prometheus, Grafana.</p>
+        <ul><li>ds/node-exporter</li><li>svc headless</li></ul>
+        <div class="cmd"><span>kubectl get pods -n monitoring</span><button class="copy" type="button">copy</button></div>
+      </article>
+      <article class="ns" style="--k:var(--sys)">
+        <span class="eyebrow"><i class="dot" style="background:var(--sys)"></i>system</span>
+        <h3>kube-system</h3>
+        <p>Kubernetes' own components. Only touch this if you know what you are doing.</p>
+        <ul><li>coredns</li><li>kube-proxy</li><li>svc/kube-dns</li></ul>
+        <div class="cmd"><span>kubectl get pods -n kube-system</span><button class="copy" type="button">copy</button></div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- CHEAT SHEET -->
+<section id="comandos">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow"><i class="dot" style="background:var(--app)"></i>From 3D to the terminal</span>
+      <h2>Every click in the simulator is a real command.</h2>
+      <p class="lead">The terminal on the cluster floor shows the equivalent of every action. These are the ones you will see there.</p>
+    </div>
+    <div class="cheat">
+      <div class="row"><p>Move the replicas slider</p><div class="cmd"><span>kubectl scale deploy/web --replicas=4 -n prod</span><button class="copy" type="button">copy</button></div></div>
+      <div class="row"><p>Simulate Pod failure</p><div class="cmd"><span>kubectl delete pod web-7d9f-8ks7u -n prod</span><button class="copy" type="button">copy</button></div></div>
+      <div class="row"><p>Click a Pod</p><div class="cmd"><span>kubectl describe pod web-7d9f-8ks7u -n prod</span><button class="copy" type="button">copy</button></div></div>
+      <div class="row"><p>Read the app logs</p><div class="cmd"><span>kubectl logs web-7d9f-8ks7u -c nginx -n prod</span><button class="copy" type="button">copy</button></div></div>
+      <div class="row"><p>Filter by namespace</p><div class="cmd"><span>kubectl get pods -n monitoring</span><button class="copy" type="button">copy</button></div></div>
+      <div class="row"><p>List the Services</p><div class="cmd"><span>kubectl get svc -A</span><button class="copy" type="button">copy</button></div></div>
+      <div class="row"><p>Containers on the node, stopped ones too</p><div class="cmd"><span>docker ps -a</span><button class="copy" type="button">copy</button></div></div>
+      <div class="row"><p>Deploy the app from scratch</p><div class="cmd"><span>kubectl apply -f web-deployment.yaml -n prod</span><button class="copy" type="button">copy</button></div></div>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="closing">
+      <span class="eyebrow" style="color:inherit;opacity:.75">Open source · MIT · runs in the browser</span>
+      <h2>Rotate, click and break a cluster.</h2>
+      <p>Nothing to install, no cloud account. Drag to rotate 360°, explode the layers into nodes, Pods and containers, kill a Pod and watch the controller bring another one back. The interface is in English and Portuguese.</p>
+      <div class="cta-row" style="margin-top:6px">
+        <a class="btn primary" href="cluster_kubernetes_3d_simulador.html">Open the 3D simulator →</a>
+        <a class="btn ghost" href="https://github.com/mbastida43/K8S_3D_Simulator">Star it on GitHub</a>
+      </div>
+    </div>
+    <footer>
+      <span>K8S 3D Simulator · © 2026 Marlon · MIT License</span>
+      <span>Teaching model: metrics, logs and outputs are simulated.</span>
+    </footer>
+  </div>
+</section>
+
+<script>
+(() => {
+  // Copy buttons
+  document.addEventListener('click', e => {
+    const b = e.target.closest('.copy'); if (!b) return;
+    const txt = b.previousElementSibling.textContent;
+    const done = () => { b.textContent = 'copied'; setTimeout(() => b.textContent = 'copy', 1400); };
+    (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(done).catch(() => {
+      const r = document.createRange(); r.selectNodeContents(b.previousElementSibling);
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    });
+  });
+
+  // Mini ReplicaSet simulation
+  const chars = 'bcdfghjklmnpqrstvwxz2456789';
+  const rid = () => Array.from({length: 5}, () => chars[Math.random() * chars.length | 0]).join('');
+  const nodes = [[], []];
+  const nodeEls = [document.getElementById('n0'), document.getElementById('n1')];
+  const term = document.getElementById('term');
+  const rep = document.getElementById('rep');
+  let desired = +rep.value;
+
+  const log = (html) => {
+    const d = document.createElement('div'); d.innerHTML = html; term.appendChild(d);
+    while (term.children.length > 9) term.children[1].remove();
+  };
+  const podEl = (name) => {
+    const p = document.createElement('div'); p.className = 'pod'; p.dataset.name = name;
+    p.innerHTML = '<span class="ct app">nginx</span><span class="ct side">log-agent</span><span class="nm">' + name + '</span>';
+    return p;
+  };
+  const live = () => nodes[0].length + nodes[1].length;
+  const render = () => {
+    ['n0c', 'n1c'].forEach((id, i) => document.getElementById(id).textContent = nodes[i].length + ' pods');
+    document.getElementById('status').innerHTML = 'desired <b>' + desired + '</b> · actual <b>' + live() + '</b>';
+    document.getElementById('repv').textContent = desired + (desired > 1 ? ' Pods' : ' Pod');
+  };
+  const create = (quiet) => {
+    const i = nodes[0].length <= nodes[1].length ? 0 : 1; // scheduler: node with fewer Pods
+    const name = 'web-7d9f-' + rid();
+    nodes[i].push(name); nodeEls[i].appendChild(podEl(name));
+    if (!quiet) log('<span class="g">→</span> ReplicaSet created pod/' + name + ' <span class="g">on worker-' + (i + 1) + '</span>');
+  };
+  const remove = (i, name, why) => {
+    nodes[i] = nodes[i].filter(n => n !== name);
+    const el = nodeEls[i].querySelector('[data-name="' + name + '"]');
+    if (el) { el.classList.add('dying'); setTimeout(() => el.remove(), 1100); }
+    if (why) log(why);
+  };
+  const reconcile = () => {
+    while (live() < desired) create();
+    while (live() > desired) {
+      const i = nodes[0].length > nodes[1].length ? 0 : 1;
+      remove(i, nodes[i][nodes[i].length - 1], '<span class="g">→</span> ReplicaSet deleted pod/' + nodes[i][nodes[i].length - 1]);
+    }
+    render();
+  };
+
+  log('<span class="c">$</span> kubectl apply -f web-deployment.yaml -n prod');
+  for (let k = 0; k < desired; k++) create(false);
+  render();
+
+  rep.addEventListener('input', () => {
+    desired = +rep.value;
+    log('<span class="c">$</span> kubectl scale deploy/web --replicas=' + desired + ' -n prod');
+    reconcile();
+  });
+
+  const kill = document.getElementById('kill');
+  kill.addEventListener('click', () => {
+    const all = nodes.flatMap((ns, i) => ns.map(n => [i, n]));
+    if (!all.length) return;
+    const [i, name] = all[Math.random() * all.length | 0];
+    log('<span class="e">✗</span> pod/' + name + ' <span class="e">CrashLoopBackOff</span> <span class="g">(worker-' + (i + 1) + ')</span>');
+    remove(i, name);
+    render();
+    kill.disabled = true;
+    setTimeout(() => {
+      log('<span class="w">!</span> controller-manager: desired ' + desired + ', actual ' + live() + ' → creating Pod');
+      reconcile();
+      kill.disabled = false;
+    }, 1300);
+  });
+})();
+</script>
+</body>
+</html>
