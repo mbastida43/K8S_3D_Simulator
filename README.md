@@ -2,6 +2,8 @@
 
 **Live demo / Demo online:** https://mbastida43.github.io/K8S_3D_Simulator/
 
+![K8S 3D Simulator](k8s.png)
+
 [English](#english) · [Português](#português)
 
 ---
